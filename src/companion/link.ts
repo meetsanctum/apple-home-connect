@@ -81,9 +81,12 @@ export class CompanionLink extends EventEmitter implements Link {
     ]));
     this.channel.sendMessage('_interest', new Map([['_regEvents', ['_iMC']]]));
     // tvOS 26.4 and later drop power requests until a TV Remote session starts; older boxes
-    // refuse the message, which changes nothing.
+    // refuse the message, and some leave it unanswered, which changes nothing. A link that closed
+    // while it waited has ended: that ends the start too.
     await this.channel.sendRequest('TVRCSessionStart', new Map([['ProtocolVersionKey', '1.2']])).catch(error => {
-      if (!(error instanceof Refused)) throw error;
+      if (error instanceof Refused) return;
+      if (error instanceof Unreachable && !this.ended) return;
+      throw error;
     });
     this.channel.sendMessage('_interest', new Map([['_regEvents', ['SystemStatus', 'TVSystemStatus']]]));
     await this.ask();

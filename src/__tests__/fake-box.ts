@@ -45,6 +45,8 @@ export class FakeHap {
   setupError?: number;
   private readonly key: KeyObject;
   readonly publicKey: Buffer;
+  /** Whether pair-verify refuses in M2, before signing, as a TV does with keys it doesn't know. */
+  refuseBeforeSigning = false;
   /** Paired clients' public keys, by client id; `forget()` empties it. */
   readonly clients = new Map<string, Buffer>();
   /** The name each pairing gave in M5, by client id. */
@@ -117,6 +119,7 @@ export class FakeHap {
       const tlv: TlvData = tlvDecode(body);
       const step = tlv[TlvTag.SeqNo]?.[0];
       if (step === 1) {
+        if (this.refuseBeforeSigning) return tlvEncode({ [TlvTag.SeqNo]: Buffer.from([2]), [TlvTag.Error]: Buffer.from([2]) });
         theirs = tlv[TlvTag.PublicKey]!;
         shared = diffieHellman({ privateKey, publicKey: x25519PublicKeyFromRaw(theirs) });
         key = await hkdfSha512(shared, 'Pair-Verify-Encrypt-Salt', 'Pair-Verify-Encrypt-Info', 32);

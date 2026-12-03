@@ -35,9 +35,9 @@ export class VerifyExchange {
   async m3(m2Body: Buffer): Promise<Buffer> {
     const m2 = readTlv(m2Body, 'Pair-verify M2');
     const error = m2[TlvTag.Error]?.[0];
-    // The box's word is unsigned, but it is the only sign that a pairing was removed on it; a
-    // forged one can only make a caller ask for a new pairing, which needs the code on its screen.
-    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys");
+    // The box's word is unsigned, but it is the only sign that a pairing was removed on it.
+    // Anything at its address can send it, so it's unproven.
+    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys", { proven: false });
     if (error !== undefined) throw new Refused(`The box refused pair-verify (error ${error})`);
     const serverPublicKey = m2[TlvTag.PublicKey];
     const sealedData = m2[TlvTag.EncryptedData];
@@ -61,8 +61,8 @@ export class VerifyExchange {
     } catch {
       valid = false;
     }
-    // A box that was reset has a new long-term key and signs with it.
-    if (!valid) throw new PairingLost("The box's signature doesn't match the key it paired with");
+    // A box that was reset has a new long-term key and signs with it; so does another device.
+    if (!valid) throw new PairingLost("The box's signature doesn't match the key it paired with", { proven: false });
 
     const id = Buffer.from(this.credentials.clientId);
     const proof = sign(null, Buffer.concat([this.publicKey, id, serverPublicKey]), ed25519PrivateKeyFromSeed(this.credentials.clientLTSK));
@@ -80,7 +80,8 @@ export class VerifyExchange {
   m4(m4Body: Buffer): Buffer {
     const m4 = readTlv(m4Body, 'Pair-verify M4');
     const error = m4[TlvTag.Error]?.[0];
-    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys");
+    // M2's signature proved the box, so this refusal is its own.
+    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys", { proven: true });
     if (error !== undefined && error !== 0) throw new Refused(`The box refused pair-verify (error ${error})`);
     if (!this.secret) throw new Error('Pair-verify M4 before M3');
     return this.secret;

@@ -167,17 +167,23 @@ describe('connectCompanion', () => {
     await expect(link.sleep()).rejects.toThrow(Refused);
   });
 
-  it('says the pairing is lost where the box forgot the keys', async () => {
+  it('says the pairing is lost, proven, where the box signed and then refused the keys', async () => {
     const { box, keys } = await pairedCompanion();
     box.hap.forget();
-    await expect(connectCompanion(endpoint(box), keys)).rejects.toThrow(PairingLost);
+    await expect(connectCompanion(endpoint(box), keys)).rejects.toMatchObject({ constructor: PairingLost, proven: true });
   });
 
-  it('says the pairing is lost where another box answers at the address', async () => {
+  it('says the pairing is lost, unproven, where the box refused the keys before signing', async () => {
+    const { box, keys } = await pairedCompanion();
+    box.hap.refuseBeforeSigning = true;
+    await expect(connectCompanion(endpoint(box), keys)).rejects.toMatchObject({ constructor: PairingLost, proven: false });
+  });
+
+  it('says the pairing is lost, unproven, where another box answers at the address', async () => {
     const { keys } = await pairedCompanion();
     const other = await companionBox();
     other.hap.clients.set(keys.clientId, Buffer.from(keys.clientLTPK, 'hex'));
-    await expect(connectCompanion(endpoint(other), keys)).rejects.toThrow(PairingLost);
+    await expect(connectCompanion(endpoint(other), keys)).rejects.toMatchObject({ constructor: PairingLost, proven: false });
   });
 
   it('closes when the box drops the connection, and not after close()', async () => {
@@ -322,10 +328,16 @@ describe('connectPlayer', () => {
     await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(Sleeping);
   });
 
-  it('says the pairing is lost where the box forgot the keys', async () => {
+  it('says the pairing is lost, proven, where the box forgot the keys', async () => {
     const { box, keys } = await pairedAirPlay();
     box.hap.forget();
-    await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(PairingLost);
+    await expect(connectPlayer(endpoint(box), keys)).rejects.toMatchObject({ constructor: PairingLost, proven: true });
+  });
+
+  it('says the pairing is lost, unproven, where the box refused the keys before signing', async () => {
+    const { box, keys } = await pairedAirPlay();
+    box.hap.refuseBeforeSigning = true;
+    await expect(connectPlayer(endpoint(box), keys)).rejects.toMatchObject({ constructor: PairingLost, proven: false });
   });
 
   it('refuses a data port outside the box range', async () => {

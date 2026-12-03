@@ -73,8 +73,12 @@ Device and connection errors extend `AppleHomeError`. They include `WrongCode`,
 pair again), `Unreachable`, `Sleeping`, `Refused`, `ProtocolError` and
 `Closed`. Invalid arguments throw `TypeError` or `RangeError`.
 
-A TV says it doesn't know the keys before it proves who it is, so keep the
-saved keys until a new pairing replaces them.
+A TV says it doesn't know the keys before it proves who it is, so anything on
+the network that answers at its address can say the same. `PairingLost` says
+which it was: `proven` is true only where the TV signed with the key it paired
+with and then refused the keys. Where it's false, the TV may have been reset or
+the pairing removed on it, or another device answered: keep the saved keys,
+and keep trying, until a new pairing replaces them.
 
 ## Logging and recording
 

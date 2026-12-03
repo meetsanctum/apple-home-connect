@@ -26,9 +26,22 @@ export class NotAllowed extends AppleHomeError {
 /**
  * The box no longer knows these keys, as it says, or its signature doesn't match the key it
  * paired with: it was reset, the pairing was removed on it, or another box answers. Pair again.
+ *
+ * `proven` says whether the box proved it's the one the keys were paired with before it refused
+ * them. A TV refuses keys it doesn't know before it signs anything, so that refusal, like a
+ * signature with another key, is unproven: anything on the network that answers at the box's
+ * address can send it. Keep trying such a box, where it may come back, rather than giving up on it.
  */
 export class PairingLost extends AppleHomeError {
   override name = 'PairingLost';
+  /** Whether the box signed with the key it paired with before it refused these keys. */
+  readonly proven: boolean;
+
+  /** Unproven unless `proven` says otherwise. */
+  constructor(message?: string, options?: ErrorOptions & { proven?: boolean }) {
+    super(message, options);
+    this.proven = options?.proven ?? false;
+  }
 }
 
 /** The box couldn't be reached, didn't answer in time, or the connection to it dropped. */

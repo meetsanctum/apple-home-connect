@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+- `PairingLost` says whether the TV proved who it is before it refused the
+  keys, as `proven`. A refusal before the TV signs anything, or a signature
+  with another key, is unproven: another device at the TV's address can send
+  it, so a caller can keep trying rather than give up on the TV.
+- `connectCompanion` goes on where the TV leaves its TV Remote session request
+  unanswered, as it did where the TV refused it. A connection that drops
+  while it waits still fails.
+
 ## 0.1.0
 
 The first release, from node-appletv-remote 0.5.0.
