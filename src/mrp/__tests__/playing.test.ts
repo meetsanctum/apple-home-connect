@@ -18,6 +18,10 @@ describe('the TV app', () => {
     expect(stateOf(TV_APP, PlaybackState.Paused, 1)).toBe('playing');
   });
 
+  it('plays while it says Paused at a fractional positive rate', () => {
+    expect(stateOf(TV_APP, PlaybackState.Paused, 0.5)).toBe('playing');
+  });
+
   it('is paused at rate 0, as after a pause, a seek while paused and on the home screen', () => {
     expect(stateOf(TV_APP, PlaybackState.Paused, 0)).toBe('paused');
     expect(stateOf(TV_APP, PlaybackState.Paused)).toBe('paused');

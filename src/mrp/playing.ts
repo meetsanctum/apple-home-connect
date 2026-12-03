@@ -43,9 +43,9 @@ function packedOf(info: NowPlayingInfo): NowPlayingData {
   return read;
 }
 
-/** The TV app's state: as it reports it, except that Paused at a rate above 0 is playing. */
+/** The TV app is playing if it reports Paused with a rate above 0, or gives that rate later. */
 function tvAppState(info: NowPlayingInfo): PlayerState {
-  const starting = info.reportedPlaybackState === PlaybackState.Paused && info.hasPlaybackRate && info.playbackRate > 0;
+  const starting = info.reportedPlaybackState === PlaybackState.Paused && info.hasPlaybackRateSincePause && info.playbackRate > 0;
   return starting ? 'playing' : stateOf(info.reportedPlaybackState);
 }
 
