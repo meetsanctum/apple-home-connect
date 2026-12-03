@@ -70,6 +70,30 @@ it('keeps one volume query pending and ignores its reply after control goes away
   }
 });
 
+it('waits for the new volume when the output changes during startup', async () => {
+  const { player, transport } = playerWithTransport();
+  try {
+    const opening = player.start().then(() => player.volume);
+    transport.push({ type: MessageType.DeviceInfo, '.deviceInfoMessage': { deviceUID: 'speaker' } });
+    transport.push({ type: MessageType.SetNowPlayingClient, '.setNowPlayingClientMessage': { client: {} } });
+    transport.push(volumeControl(true));
+    await flush();
+    const [old] = volumeQueries(transport);
+
+    transport.push({ type: MessageType.DeviceInfoUpdate, '.deviceInfoMessage': { clusterID: 'pair' } });
+    transport.push(volumeReply(old!, 0.3));
+    await flush();
+    const queries = volumeQueries(transport);
+    expect(queries).toHaveLength(2);
+    expect(queries[1]?.['.getVolumeMessage']?.outputDeviceUID).toBe('pair');
+
+    transport.push(volumeReply(queries[1]!, 0.6));
+    await expect(opening).resolves.toBe(60);
+  } finally {
+    player.close();
+  }
+});
+
 it('keeps processing updates when a listener throws on a volume reply after startup', async () => {
   const warnings: string[] = [];
   const { player, transport } = playerWithTransport(message => warnings.push(message));

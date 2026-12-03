@@ -116,10 +116,9 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
     const address = socket.remoteAddress;
     if (!address) throw new Unreachable('The AirPlay control socket has no peer address');
     if (!/^fe[89ab][0-9a-f]:/i.test(address) || address.includes('%')) return address;
-    // Link-local reconnects need the interface of the established socket.
+    // Reuse the interface when known, otherwise let TCP select it as for the control connection.
     const scope = socket.localAddress?.split('%')[1] ?? this.host.split('%')[1];
-    if (!scope) throw new Unreachable('The AirPlay control socket has no IPv6 interface scope');
-    return `${address}%${scope}`;
+    return scope ? `${address}%${scope}` : address;
   }
 
   /** Send one MRP message. */

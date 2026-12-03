@@ -54,7 +54,7 @@ export class MrpPlayer extends EventEmitter implements Player {
       await this.session.start();
       await this.fetchPlaying();
       // A box that takes a level says it only as it changes, so the first comes from asking.
-      await this.asking?.done;
+      while (this.asking) await this.asking.done;
     } catch (error) {
       if (this.ended === 'sleep') throw new Sleeping('The box went to sleep while the player was opening', { cause: error });
       throw error;
