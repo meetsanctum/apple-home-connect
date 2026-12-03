@@ -96,7 +96,7 @@ it.each(['DeviceInfo', 'PlaybackQueueRequest'])('rejects an unmatched MRP %s req
   }
 });
 
-it.each([true, false])('replays power changes after startup (TV Remote session answers: %s)', async sessionAnswers => {
+it('replays power changes from checks after startup', async () => {
   const entries: Recorded[] = [];
   function send(identifier: string, id: number) {
     entries.push({
@@ -113,18 +113,13 @@ it.each([true, false])('replays power changes after startup (TV Remote session a
   send('_systemInfo', 1);
   answer(1);
   send('TVRCSessionStart', 2);
-  if (sessionAnswers) answer(2);
+  answer(2);
   send('FetchAttentionState', 3);
-  if (sessionAnswers) {
-    answer(3, 3);
-  } else {
-    send('_systemInfo', 4);
-    answer(4);
-  }
-  send('FetchAttentionState', 5);
-  send('_hidC', 6);
-  answer(6);
-  answer(5, 1);
+  answer(3, 3);
+  send('FetchAttentionState', 4);
+  send('_hidC', 5);
+  answer(5);
+  answer(4, 1);
   expect((await replay(entries)).link?.power).toBe('off');
 });
 

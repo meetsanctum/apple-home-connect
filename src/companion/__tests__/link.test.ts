@@ -114,33 +114,26 @@ it('goes on where the box refuses TVRCSessionStart, as older boxes do', async ()
   link.close();
 });
 
-it('rejects startup where the box stops answering after the introduction', async () => {
+it('fails startup where the box answers neither its TV Remote session nor its power', async () => {
   const channel = new TestChannel();
   const timeout = new Unreachable('no answer');
-  const introduce = vi.fn<Answer>().mockResolvedValueOnce(new Map()).mockRejectedValue(timeout);
-  channel.answers.set('_systemInfo', introduce);
   channel.answers.set('TVRCSessionStart', () => Promise.reject(timeout));
   channel.answers.set('FetchAttentionState', () => Promise.reject(timeout));
   const link = new CompanionLink(channel, 60_000);
   try {
-    await expect(link.start(info)).rejects.toBe(timeout);
-    expect(introduce).toHaveBeenCalledTimes(2);
+    await expect(link.start(info)).rejects.toThrow(Unreachable);
   } finally {
     link.close();
   }
 });
 
-it('continues startup where the box replies to the reachability check with a refusal', async () => {
+it('starts where the box leaves its TV Remote session unanswered but refuses the power request', async () => {
   const channel = new TestChannel();
-  const timeout = new Unreachable('no answer');
-  const introduce = vi.fn<Answer>().mockResolvedValueOnce(new Map()).mockRejectedValue(new Refused('Already introduced'));
-  channel.answers.set('_systemInfo', introduce);
-  channel.answers.set('TVRCSessionStart', () => Promise.reject(timeout));
-  channel.answers.set('FetchAttentionState', () => Promise.reject(timeout));
+  channel.answers.set('TVRCSessionStart', () => Promise.reject(new Unreachable('no answer')));
+  channel.answers.set('FetchAttentionState', () => Promise.reject(new Refused('No request handler')));
   const link = new CompanionLink(channel, 60_000);
   try {
     await link.start(info);
-    expect(introduce).toHaveBeenCalledTimes(2);
     expect(link.power).toBe('unknown');
   } finally {
     link.close();

@@ -3,10 +3,9 @@
 ## 0.1.1
 
 - `connectCompanion` goes on where the TV leaves its TV Remote session request
-  unanswered, as it did where the TV refused it. If the power request goes
-  unanswered too, it asks for the TV's system info again, which the TV
-  answered moments before, and fails where that goes unanswered as well. A
-  connection that drops while it waits still fails.
+  unanswered, as it did where the TV refused it. It fails with `Unreachable`
+  where the power request goes unanswered too, and where the connection drops
+  while it waits.
 - The README and `PairingLost` say that a lost pairing is never proof: a
   pair-verify refusal is neither signed nor encrypted, so keep the keys and
   keep trying.
