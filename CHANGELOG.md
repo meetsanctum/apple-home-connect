@@ -2,13 +2,13 @@
 
 ## 0.1.1
 
-- `PairingLost` says whether the TV proved who it is before it refused the
-  keys, as `proven`. A refusal before the TV signs anything, or a signature
-  with another key, is unproven: another device at the TV's address can send
-  it, so a caller can keep trying rather than give up on the TV.
+- `PairingLost` includes `proven`. Pairing refusals and mismatched signatures
+  are reported with `proven: false`, even when the TV signed an earlier reply.
+  Callers can keep the saved keys and keep trying.
 - `connectCompanion` goes on where the TV leaves its TV Remote session request
-  unanswered, as it did where the TV refused it. A connection that drops
-  while it waits still fails.
+  unanswered, as it did where the TV refused it. If the power request also
+  goes unanswered, startup checks that the TV still responds. A connection
+  that drops while it waits still fails.
 
 ## 0.1.0
 

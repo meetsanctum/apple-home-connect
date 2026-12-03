@@ -1,6 +1,6 @@
 /** Starting a Companion link where the box leaves its TV Remote session unanswered, and a lost pairing's proof. */
 import { EventEmitter } from 'node:events';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CompanionLink } from '../companion/link.js';
 import type { CompanionChannel } from '../companion/connection.js';
 import type { OpackDict } from '../companion/opack.js';
@@ -23,18 +23,19 @@ class Channel extends EventEmitter implements CompanionChannel {
     return Promise.resolve(new Map());
   }
 
-  sendMessage(): void {}
+  sendMessage = vi.fn<CompanionChannel['sendMessage']>();
 
   close(): void {}
 }
 
 describe('a TV Remote session the box leaves unanswered', () => {
-  it('goes on to ask the power where the request timed out', async () => {
+  it('subscribes to power events and asks for power where the session request timed out', async () => {
     const channel = new Channel(() => Promise.reject(new Unreachable("The box didn't answer TVRCSessionStart in time")));
     const link = new CompanionLink(channel, 60_000);
     try {
       await link.start(info);
       expect(channel.asked).toEqual(['_systemInfo', 'TVRCSessionStart', 'FetchAttentionState']);
+      expect(channel.sendMessage).toHaveBeenCalledWith('_interest', new Map([['_regEvents', ['SystemStatus', 'TVSystemStatus']]]));
       expect(link.power).toBe('on');
     } finally {
       link.close();

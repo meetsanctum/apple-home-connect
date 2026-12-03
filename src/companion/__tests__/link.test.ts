@@ -114,6 +114,39 @@ it('goes on where the box refuses TVRCSessionStart, as older boxes do', async ()
   link.close();
 });
 
+it('rejects startup where the box stops answering after the introduction', async () => {
+  const channel = new TestChannel();
+  const timeout = new Unreachable('no answer');
+  const introduce = vi.fn<Answer>().mockResolvedValueOnce(new Map()).mockRejectedValue(timeout);
+  channel.answers.set('_systemInfo', introduce);
+  channel.answers.set('TVRCSessionStart', () => Promise.reject(timeout));
+  channel.answers.set('FetchAttentionState', () => Promise.reject(timeout));
+  const link = new CompanionLink(channel, 60_000);
+  try {
+    await expect(link.start(info)).rejects.toBe(timeout);
+    expect(introduce).toHaveBeenCalledTimes(2);
+  } finally {
+    link.close();
+  }
+});
+
+it('continues startup where the box replies to the reachability check with a refusal', async () => {
+  const channel = new TestChannel();
+  const timeout = new Unreachable('no answer');
+  const introduce = vi.fn<Answer>().mockResolvedValueOnce(new Map()).mockRejectedValue(new Refused('Already introduced'));
+  channel.answers.set('_systemInfo', introduce);
+  channel.answers.set('TVRCSessionStart', () => Promise.reject(timeout));
+  channel.answers.set('FetchAttentionState', () => Promise.reject(timeout));
+  const link = new CompanionLink(channel, 60_000);
+  try {
+    await link.start(info);
+    expect(introduce).toHaveBeenCalledTimes(2);
+    expect(link.power).toBe('unknown');
+  } finally {
+    link.close();
+  }
+});
+
 it('reads missing or odd media-control flags as none', async () => {
   const channel = new TestChannel();
   const link = new CompanionLink(channel, 60_000);

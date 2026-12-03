@@ -167,10 +167,10 @@ describe('connectCompanion', () => {
     await expect(link.sleep()).rejects.toThrow(Refused);
   });
 
-  it('says the pairing is lost, proven, where the box signed and then refused the keys', async () => {
+  it('reports an unauthenticated pairing refusal after the box signed', async () => {
     const { box, keys } = await pairedCompanion();
     box.hap.forget();
-    await expect(connectCompanion(endpoint(box), keys)).rejects.toMatchObject({ constructor: PairingLost, proven: true });
+    await expect(connectCompanion(endpoint(box), keys)).rejects.toMatchObject({ constructor: PairingLost, proven: false });
   });
 
   it('says the pairing is lost, unproven, where the box refused the keys before signing', async () => {
@@ -198,6 +198,15 @@ describe('connectCompanion', () => {
     second.close();
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(closes).toBe(1);
+  });
+
+  it('rejects with Unreachable when the box drops the connection during TV Remote session startup', async () => {
+    const { box, keys } = await pairedCompanion();
+    box.handlers.set('TVRCSessionStart', () => {
+      box.drop();
+      return null;
+    });
+    await expect(connectCompanion(endpoint(box), keys)).rejects.toThrow(Unreachable);
   });
 
   it('records the session where a recorder is given', async () => {
@@ -328,10 +337,10 @@ describe('connectPlayer', () => {
     await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(Sleeping);
   });
 
-  it('says the pairing is lost, proven, where the box forgot the keys', async () => {
+  it('reports an unauthenticated pairing refusal after the box signed', async () => {
     const { box, keys } = await pairedAirPlay();
     box.hap.forget();
-    await expect(connectPlayer(endpoint(box), keys)).rejects.toMatchObject({ constructor: PairingLost, proven: true });
+    await expect(connectPlayer(endpoint(box), keys)).rejects.toMatchObject({ constructor: PairingLost, proven: false });
   });
 
   it('says the pairing is lost, unproven, where the box refused the keys before signing', async () => {

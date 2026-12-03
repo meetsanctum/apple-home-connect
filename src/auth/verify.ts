@@ -80,8 +80,8 @@ export class VerifyExchange {
   m4(m4Body: Buffer): Buffer {
     const m4 = readTlv(m4Body, 'Pair-verify M4');
     const error = m4[TlvTag.Error]?.[0];
-    // M2's signature proved the box, so this refusal is its own.
-    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys", { proven: true });
+    // M2's signature proves who sent M2. M4's error is unsigned and unencrypted.
+    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys", { proven: false });
     if (error !== undefined && error !== 0) throw new Refused(`The box refused pair-verify (error ${error})`);
     if (!this.secret) throw new Error('Pair-verify M4 before M3');
     return this.secret;

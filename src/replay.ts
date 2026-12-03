@@ -76,10 +76,12 @@ export class ReplayCompanion extends EventEmitter implements CompanionChannel {
     const id = (turn.sent as OpackDict).get('_x');
     let reply = this.deliverAnswers(turn.answers, id);
     if (identifier === 'FetchAttentionState') {
-      // A command can be sent while the power check is still waiting for its reply.
+      // A command can be sent while the power check waits. A repeat of _systemInfo
+      // starts only after the power check times out during startup.
       while (!reply && this.next < this.turns.length) {
         const later = this.turns[this.next]!;
-        if ((later.sent as OpackDict).get('_i') === 'FetchAttentionState') break;
+        const nextIdentifier = (later.sent as OpackDict).get('_i');
+        if (nextIdentifier === 'FetchAttentionState' || nextIdentifier === '_systemInfo') break;
         this.next++;
         reply = this.deliverAnswers(later.answers, id);
       }

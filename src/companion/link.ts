@@ -74,22 +74,31 @@ export class CompanionLink extends EventEmitter implements Link {
   async start(info: SystemInfo): Promise<void> {
     // Without it a box answers power requests with "No request handler". It sends a client's
     // events only to the newest session with its id, so each client gives its own.
-    await this.channel.sendRequest('_systemInfo', new Map<OpackValue, OpackValue>([
+    const systemInfo = new Map<OpackValue, OpackValue>([
       ['_bf', 0], ['_cf', 512], ['_clFl', 128], ['_i', info.clientDeviceId.replaceAll(':', '').toLowerCase()],
       ['_idsID', info.clientId], ['_pubID', info.clientDeviceId], ['_sf', 256], ['_sv', '170.18'],
       ['model', info.model], ['name', info.name],
-    ]));
+    ]);
+    await this.channel.sendRequest('_systemInfo', systemInfo);
     this.channel.sendMessage('_interest', new Map([['_regEvents', ['_iMC']]]));
     // tvOS 26.4 and later drop power requests until a TV Remote session starts; older boxes
-    // refuse the message, and some leave it unanswered, which changes nothing. A link that closed
-    // while it waited has ended: that ends the start too.
-    await this.channel.sendRequest('TVRCSessionStart', new Map([['ProtocolVersionKey', '1.2']])).catch(error => {
-      if (error instanceof Refused) return;
-      if (error instanceof Unreachable && !this.ended) return;
-      throw error;
-    });
+    // refuse the message or leave it unanswered. An unanswered request can also mean the box stopped responding.
+    const sessionTimedOut = await this.channel.sendRequest('TVRCSessionStart', new Map([['ProtocolVersionKey', '1.2']])).then(
+      () => false,
+      error => {
+        if (error instanceof Refused) return false;
+        if (error instanceof Unreachable && !this.ended) return true;
+        throw error;
+      },
+    );
     this.channel.sendMessage('_interest', new Map([['_regEvents', ['SystemStatus', 'TVSystemStatus']]]));
     await this.ask();
+    if (sessionTimedOut && !this.answers && !this.ended) {
+      // The box answered _systemInfo before. An error reply also confirms it's still responding.
+      await this.channel.sendRequest('_systemInfo', systemInfo).catch(error => {
+        if (!(error instanceof Refused)) throw error;
+      });
+    }
     if (this.ended) throw new Unreachable('The box closed the link while it opened');
     this.check = setInterval(() => void this.ask(), this.checkEveryMs);
     this.check.unref?.();
