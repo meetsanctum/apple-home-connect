@@ -90,6 +90,8 @@ export class NowPlayingInfo {
   readonly hasDuration: boolean;
   readonly hasElapsedTime: boolean;
   readonly hasPlaybackRate: boolean;
+  /** A finite rate reported with or after the latest pause. */
+  readonly hasPlaybackRateSincePause: boolean;
   readonly playbackState: PlaybackState;
   /** The state as the box reported it, before a rate of 0 turns Playing into Paused. */
   readonly reportedPlaybackState: PlaybackState;
@@ -142,6 +144,7 @@ export class NowPlayingInfo {
     this.hasDuration = Number.isFinite(nowPlayingPayload.duration);
     this.hasElapsedTime = Number.isFinite(nowPlayingPayload.elapsedTime);
     this.hasPlaybackRate = Number.isFinite(nowPlayingPayload.playbackRate);
+    this.hasPlaybackRateSincePause = this.hasPlaybackRate && setStatePayload.hasPlaybackRateSincePause !== false;
     this.timestamp = (nowPlayingPayload.timestamp as number) ?? 0;
     // Some apps (Plex on tvOS 26.6) keep reporting Playing after a pause; only the rate drops to 0.
     const reported = (setStatePayload.playbackState as PlaybackState) ?? PlaybackState.Unknown;

@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { expect, it } from 'vitest';
+import { PlaybackState } from '../../now-playing-info.js';
+import type { PlayerState } from '../../types.js';
 import { MRPMessage, MessageType } from '../messages.js';
 import { MrpPlayer } from '../player.js';
 import { MrpSession, type MrpTransport } from '../session.js';
@@ -26,6 +28,72 @@ function playerWithTransport() {
 }
 
 const playerPath = { client: { bundleIdentifier: 'com.example.player' }, player: { identifier: 'MediaRemote-DefaultPlayer' } };
+const tvAppPath = { ...playerPath, client: { bundleIdentifier: 'com.apple.TVWatchList' } };
+
+it.each([
+  { source: 'direct', state: { nowPlayingInfo: { title: 'An Episode', playbackRate: 1 } } },
+  { source: 'queue', state: { playbackQueue: { contentItems: [{ identifier: 'item', metadata: { playbackRate: 1 } }] } } },
+])('pauses the TV app when a pause report omits the $source rate', ({ state }) => {
+  const { player, transport } = playerWithTransport();
+  transport.push({
+    type: MessageType.SetState,
+    '.setStateMessage': { playerPath: tvAppPath, playbackState: PlaybackState.Playing, ...state },
+  });
+  expect(player.playing.state).toBe('playing');
+
+  transport.push({
+    type: MessageType.SetState,
+    '.setStateMessage': { playerPath: tvAppPath, playbackState: PlaybackState.Paused },
+  });
+  expect(player.playing).toMatchObject({ state: 'paused', rate: 1 });
+
+  transport.push({
+    type: MessageType.SetState,
+    '.setStateMessage': { playerPath: tvAppPath, nowPlayingInfo: { playbackRate: 0.5 } },
+  });
+  expect(player.playing.state).toBe('playing');
+});
+
+it('keeps the TV app playing where it repeats Paused after giving a rate', () => {
+  const { player, transport } = playerWithTransport();
+  transport.push({
+    type: MessageType.SetState,
+    '.setStateMessage': {
+      playerPath: tvAppPath,
+      playbackState: PlaybackState.Paused,
+      playbackQueue: { contentItems: [{ identifier: 'item', metadata: { playbackRate: 1 } }] },
+    },
+  });
+  expect(player.playing.state).toBe('playing');
+
+  transport.push({
+    type: MessageType.SetState,
+    '.setStateMessage': { playerPath: tvAppPath, playbackState: PlaybackState.Paused },
+  });
+  expect(player.playing.state).toBe('playing');
+});
+
+it('emits a pause when the TV app updates the active item to rate 0', () => {
+  const { player, transport } = playerWithTransport();
+  const states: PlayerState[] = [];
+  player.on('change', () => states.push(player.playing.state));
+  transport.push({
+    type: MessageType.SetState,
+    '.setStateMessage': {
+      playerPath: tvAppPath,
+      playbackState: PlaybackState.Paused,
+      playbackQueue: { contentItems: [{ identifier: 'item', metadata: { playbackRate: 1 } }] },
+    },
+  });
+  transport.push({
+    type: MessageType.UpdateContentItem,
+    '.updateContentItemMessage': {
+      playerPath: tvAppPath,
+      contentItems: [{ identifier: 'item', metadata: { playbackRate: 0 } }],
+    },
+  });
+  expect(states).toEqual(['playing', 'paused']);
+});
 
 it('matches concurrent artwork replies in reverse order without replacing metadata', async () => {
   const { player, transport } = playerWithTransport();

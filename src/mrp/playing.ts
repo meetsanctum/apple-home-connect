@@ -7,7 +7,11 @@ import type { Playing, PlayerState, Picture } from '../types.js';
 /** MRP's timestamps count seconds from 2001, Apple's epoch. */
 const appleEpochMs = Date.UTC(2001, 0, 1);
 
-/** The TV app, which reports Playing at rate 0 after a seek. */
+/**
+ * The TV app, which reports Playing at rate 0 as it resumes or after a seek, and Paused at rate 1
+ * while an item starts: for about 45 s where a trailer plays first. A pause there gives Paused at
+ * rate 0 at once, and stays at rate 0 through seeks and the home screen.
+ */
 const TV_APP = 'com.apple.TVWatchList';
 
 export const nothingPlaying: Playing = { state: 'unknown', app: null, title: '', artist: '', album: '', series: '' };
@@ -39,9 +43,15 @@ function packedOf(info: NowPlayingInfo): NowPlayingData {
   return read;
 }
 
+/** The TV app is playing if it reports Paused with a rate above 0, or gives that rate later. */
+function tvAppState(info: NowPlayingInfo): PlayerState {
+  const starting = info.reportedPlaybackState === PlaybackState.Paused && info.hasPlaybackRateSincePause && info.playbackRate > 0;
+  return starting ? 'playing' : stateOf(info.reportedPlaybackState);
+}
+
 export function playingOf(info: NowPlayingInfo): Playing {
-  // Other apps report Playing at rate 0 while paused, so only the TV app's report is taken as it is.
-  const state = stateOf(info.appBundleIdentifier === TV_APP ? info.reportedPlaybackState : info.playbackState);
+  // Other apps report Playing at rate 0 while paused, and Paused at rate 1 in the background.
+  const state = info.appBundleIdentifier === TV_APP ? tvAppState(info) : stateOf(info.playbackState);
   // The TV app leaves MRP's season and episode empty, and packs them.
   const extra = packedOf(info);
   const at = info.hasElapsedTime && info.timestamp > 0 ? appleEpochMs + info.timestamp * 1000 : undefined;

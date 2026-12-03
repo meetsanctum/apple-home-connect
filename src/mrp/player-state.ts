@@ -1,5 +1,5 @@
 /** Player-scoped MRP snapshots with field-presence semantics. */
-import { NowPlayingInfo } from '../now-playing-info.js';
+import { NowPlayingInfo, PlaybackState } from '../now-playing-info.js';
 import { SupportedCommand } from '../supported-command.js';
 import { MessageType } from './messages.js';
 import { MAX_CLIENTS, MAX_PACKED_INFO, MAX_PLAYERS, MAX_QUEUE_ITEMS, MAX_TEXT } from '../limits.js';
@@ -11,6 +11,7 @@ interface Player {
   direct: Payload;
   /** A direct now-playing payload had fields, even when all of them are intentionally unnormalized. */
   hasDirectMetadata?: boolean;
+  hasPlaybackRateSincePause?: boolean;
   items: Payload[];
   location: number;
   /** A SetState carried state (see carriesState); identity/commands alone do not set it. */
@@ -157,6 +158,7 @@ export class PlayerState {
     return new NowPlayingInfo({ ...player?.state, displayName: client?.info.displayName ?? player?.state.displayName,
       playerPath: { client: client?.info, player: { identifier } },
       hasPlayback: Boolean(metadata || player?.hasDirectMetadata),
+      hasPlaybackRateSincePause: player?.hasPlaybackRateSincePause,
     }, info);
   }
 
@@ -228,6 +230,10 @@ export class PlayerState {
     const active = this.activeClient === bundle && (client.active === undefined ? DEFAULT_PLAYER : client.active) === identifier;
     if (type === MessageType.SetState) {
       if (carriesState(payload)) player.hasState = true;
+      // A rate given before a pause doesn't outlast it; one given while already paused stays.
+      if (payload.playbackState === PlaybackState.Paused && player.state.playbackState !== PlaybackState.Paused) {
+        player.hasPlaybackRateSincePause = false;
+      }
       for (const field of ['playbackState', 'displayName']) {
         if (payload[field] !== undefined) player.state[field] = cut(payload[field]);
       }
@@ -245,6 +251,7 @@ export class PlayerState {
           metadata: item.metadata ? retain(item.metadata, METADATA_FIELDS) : undefined,
         }));
         player.location = location;
+        if (Number.isFinite(player.items[location]?.metadata?.playbackRate)) player.hasPlaybackRateSincePause = true;
         this.packedInfo.delete(player);
         this.retainPacked(player, items[location]?.metadata, active);
         // Replaced queues must not inherit metadata from a previous track.
@@ -262,6 +269,7 @@ export class PlayerState {
           this.packedInfo.delete(player);
         }
         player.direct = { ...player.direct, ...fields };
+        if (Number.isFinite(fields.playbackRate)) player.hasPlaybackRateSincePause = true;
         if (Object.keys(directPayload).length > 0) player.hasDirectMetadata = true;
       }
       if (payload.supportedCommands) player.commands = SupportedCommand.fromList(payload.supportedCommands);
@@ -273,6 +281,7 @@ export class PlayerState {
           existing.metadata = { ...existing.metadata, ...changes };
           if (existing === player.items[player.location]) {
             this.retainPacked(player, item.metadata, active);
+            if (Number.isFinite(changes.playbackRate)) player.hasPlaybackRateSincePause = true;
             for (const field of ['title', 'duration', 'elapsedTime', 'playbackRate']) {
               if (Object.prototype.hasOwnProperty.call(changes, field)) delete player.direct[field];
             }
