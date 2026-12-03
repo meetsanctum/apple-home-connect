@@ -23,33 +23,11 @@ jobs:
       package-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Require a protected release tag
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          # GitHub Actions can report unprotected even when a tag ruleset applies.
-          rulesets="repos/$GITHUB_REPOSITORY/rulesets"
-          ids="$(gh api --paginate "$rulesets?includes_parents=true&targets=tag&per_page=100" \
-            --jq '.[] | select(.enforcement == "active") | .id')"
-          while read -r id; do
-            [ -n "$id" ] || continue
-            ruleset="$(gh api "$rulesets/$id?includes_parents=true")"
-            if ruby -rjson -e '
-              ruleset = JSON.parse(STDIN.read)
-              exit 1 unless ruleset["target"] == "tag" && ruleset["enforcement"] == "active"
-              conditions = ruleset.dig("conditions", "ref_name")
-              exit 1 unless conditions
-              matches = ->(pattern) {
-                pattern == "~ALL" || File.fnmatch?(pattern, ENV.fetch("GITHUB_REF"), File::FNM_PATHNAME)
-              }
-              included = conditions.fetch("include", []).any?(&matches)
-              excluded = conditions.fetch("exclude", []).any?(&matches)
-              exit included && !excluded
-            ' <<< "$ruleset"; then
-              exit 0
-            fi
-          done <<< "$ids"
-          echo "::error::Protect $GITHUB_REF_NAME with an active tag ruleset"
-          exit 1
+          if [ "$GITHUB_REF_PROTECTED" != true ]; then
+            echo "::error::Protect v* tags with the release ruleset"
+            exit 1
+          fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # The whole history, to check that the tag is on main.
