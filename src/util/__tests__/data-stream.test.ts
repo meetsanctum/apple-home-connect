@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import bplistCreator from 'bplist-creator';
 import { encodeVarint, decodeVarint, buildDataStreamFrame, parseDataStreamFrame } from '../data-stream.js';
+import { MRPMessage } from '../../mrp/messages.js';
 
 describe('varint encoding', () => {
   it('encodes and decodes single-byte values', () => {
@@ -43,6 +44,18 @@ describe('DataStream framing', () => {
   it('preserves every protobuf in a batch, in order', () => {
     const messages = [Buffer.from([8, 15]), Buffer.from([8, 17]), Buffer.from([8, 4])];
     expect(parseDataStreamFrame(buildDataStreamFrame(...messages))?.protobufMessages).toEqual(messages);
+  });
+
+  it('delivers a length-prefixed error reply with no type', () => {
+    const reply = MRPMessage.encode({ identifier: 'abcd', errorCode: 35 });
+    expect(reply.length).toBe(8); // The same byte also starts an unprefixed typed envelope.
+    const update = Buffer.from([8, 15]);
+    expect(parseDataStreamFrame(buildDataStreamFrame(reply, update))?.protobufMessages).toEqual([reply, update]);
+  });
+
+  it('keeps unprefixed messages whose type value also equals the type tag', () => {
+    const message = MRPMessage.encode({ type: 8, identifier: 'unprefixed' });
+    expect(parseDataStreamFrame(frameWithData(message))?.protobufMessages).toEqual([message]);
   });
 
   it.each([

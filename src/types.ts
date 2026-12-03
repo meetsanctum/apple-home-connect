@@ -1,7 +1,7 @@
 /** The public shapes: where a box is, the options every call takes, and what each call returns. */
 import type { Logger } from './logger.js';
 import type { Recorder } from './record.js';
-import type { Keys } from './keys.js';
+import type { Keys, PairingService } from './keys.js';
 
 /** Where one of a box's services answers, as its announcement gives it. */
 export interface Endpoint {
@@ -21,17 +21,21 @@ export interface CompanionEndpoint extends Endpoint {
 export interface Options {
   /** Where the library logs what it does; nothing is logged without one. */
   logger?: Logger;
-  /** Takes every message on the connection, decrypted, for recording a session. */
+}
+
+/** Options for an authenticated connection. */
+export interface ConnectionOptions extends Options {
+  /** Takes decoded messages for recording a session. Entries over the recording limit are skipped. */
   recorder?: Recorder;
 }
 
 /** A pairing whose code is on the box's screen. */
-export interface Pairing {
+export interface Pairing<Service extends PairingService = PairingService> {
   /**
    * Finishes it with the code, which closes it either way.
-   * @throws WrongCode, CodeExpired, Unreachable, Refused or ProtocolError
+   * @throws WrongCode, CodeExpired, Unreachable, Refused, ProtocolError or Closed
    */
-  finish(code: string): Promise<Keys>;
+  finish(code: string): Promise<Keys<Service>>;
   /** Ends it without a code; the box takes the code off its screen. */
   close(): void;
 }
@@ -43,7 +47,7 @@ export type Power = 'on' | 'off' | 'unknown';
 export type VolumeSteps = 'available' | 'unavailable' | 'unknown';
 
 /** Options for a Companion link. */
-export interface LinkOptions extends Options {
+export interface LinkOptions extends ConnectionOptions {
   /**
    * The id this client gives the box, as a MAC address. The default comes from the keys' client
    * id, which no other client shares. Clients with the same id take each other's events.
@@ -79,28 +83,28 @@ export type PlayerState = 'playing' | 'paused' | 'stopped' | 'seeking' | 'unknow
 
 /** What the box says is playing, its words empty where it says none. */
 export interface Playing {
-  state: PlayerState;
+  readonly state: PlayerState;
   /** The playback rate, where the box gives one: 1 while playing, 0 while paused. */
-  rate?: number;
+  readonly rate?: number;
   /** The app that plays: its bundle id and its name. */
-  app: { id: string; name: string } | null;
-  title: string;
-  artist: string;
-  album: string;
-  series: string;
-  season?: number;
-  episode?: number;
-  contentId?: string;
-  uniqueId?: string;
-  kind?: 'music' | 'audio' | 'video';
+  readonly app: { readonly id: string; readonly name: string } | null;
+  readonly title: string;
+  readonly artist: string;
+  readonly album: string;
+  readonly series: string;
+  readonly season?: number;
+  readonly episode?: number;
+  readonly contentId?: string;
+  readonly uniqueId?: string;
+  readonly kind?: 'music' | 'audio' | 'video';
   /** Its length, in seconds. */
-  duration?: number;
+  readonly duration?: number;
   /** Where it was, in seconds, at `positionAt`, in ms since 1970. */
-  position?: number;
-  positionAt?: number;
+  readonly position?: number;
+  readonly positionAt?: number;
   /** Whether it says the item has a picture, and the picture's id. */
-  artwork?: boolean;
-  artworkId?: string;
+  readonly artwork?: boolean;
+  readonly artworkId?: string;
 }
 
 /** A playback command, with a position in seconds for a seek. */

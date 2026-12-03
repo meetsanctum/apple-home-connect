@@ -45,6 +45,7 @@ export class CompanionLink extends EventEmitter implements Link {
   power: Power = 'unknown';
   controls: number | null = null;
   private check?: NodeJS.Timeout;
+  private checking = false;
   private ended = false;
   /** Power events seen; an answer that crossed one is older than it. */
   private powerEvents = 0;
@@ -95,10 +96,13 @@ export class CompanionLink extends EventEmitter implements Link {
    * Ask the box's power: the answer brings it up to date, and a box that stops answering while
    * its TCP connection stays open is found and closed.
    */
-  private async ask(): Promise<void> {
+  async ask(): Promise<void> {
+    if (this.ended || this.checking) return;
+    this.checking = true;
     const events = this.powerEvents;
     try {
       const reply = await this.channel.sendRequest('FetchAttentionState', new Map());
+      if (this.ended) return;
       this.answers = true;
       this.misses = 0;
       const answer = content(reply);
@@ -113,6 +117,8 @@ export class CompanionLink extends EventEmitter implements Link {
       // An error reply, such as tvOS 26's "No request handler", is an answer.
       if (error instanceof Refused) this.answers = true;
       this.misses = 0;
+    } finally {
+      this.checking = false;
     }
   }
 

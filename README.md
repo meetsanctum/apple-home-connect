@@ -19,8 +19,10 @@ npm install @meetsanctum/apple-home-connect
 ## Pairing
 
 Each service pairs on its own and leaves its own keys: AirPlay's open the
-player, Companion's open a link. Keep the keys secret: they let anyone act as
-this client.
+player, Companion's open a link. The saved keys include a `service` field.
+If you're loading older keys in TypeScript, add the service that issued them
+(`airplay` or `companion`). Keep the keys secret: they let anyone act as this
+client.
 
 ```ts
 import { pairCompanion, connectCompanion, WrongCode } from '@meetsanctum/apple-home-connect';
@@ -66,16 +68,20 @@ const picture = await player.picture(600);
 
 ## Errors
 
-Every error the library throws on purpose is an `AppleHomeError`: `WrongCode`,
-`CodeExpired`, `NotAllowed`, `PairingLost` (the TV no longer knows the keys:
-pair again), `Unreachable`, `Sleeping`, `Refused`, `ProtocolError` and
-`Closed`.
+Device and connection errors extend `AppleHomeError`. They include `WrongCode`,
+`CodeExpired`, `NotAllowed`, `PairingLost` (the device's signature doesn't
+match the saved pairing key), `Unreachable`, `Sleeping`, `Refused`,
+`ProtocolError` and `Closed`. Invalid arguments can throw `TypeError` or
+`RangeError`.
+
+A pairing verification refusal can arrive before the device proves its
+identity. Keep the saved keys until you confirm the TV has lost the pairing.
 
 ## Logging and recording
 
 Nothing is written to stdout or stderr. Pass `logger` with `debug` and `warn`
-to see what the library does, and `recorder` to receive every message on a
-connection, decrypted and decoded:
+to see what the library does, and `recorder` to receive decrypted, decoded
+messages on a connection. Entries that exceed the recording limit are skipped.
 
 ```ts
 import { createRecording, scrub } from '@meetsanctum/apple-home-connect';

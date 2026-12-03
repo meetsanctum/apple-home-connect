@@ -4,7 +4,7 @@
  */
 import type { Socket } from 'node:net';
 import { connectSocket } from '../net.js';
-import { SetupExchange } from '../auth/setup.js';
+import { SetupExchange, readSetupChallenge } from '../auth/setup.js';
 import { FrameType, encodeFrame, parseFrames, type Frame } from './framing.js';
 import { opackEncode, opackDecode, type OpackValue } from './opack.js';
 import { MAX_PAIRING_MESSAGE, MAX_PAIRING_QUEUE_BYTES, MAX_PAIRING_QUEUE_FRAMES } from '../limits.js';
@@ -29,7 +29,7 @@ export class CompanionPairSetup {
   private sentFirst = false;
   /** `_x` value for the next outgoing pairing message. */
   private xid = 0;
-  private m2?: Buffer;
+  private m2?: ReturnType<typeof readSetupChallenge>;
   private queue: Frame[] = [];
   private queuedBytes = 0;
   private waiter?: { resolve: (frame: Frame) => void; reject: (error: Error) => void };
@@ -58,7 +58,7 @@ export class CompanionPairSetup {
     this.log.debug('Companion pair-setup M1');
     this.send(this.exchange.m1());
     try {
-      this.m2 = await this.receive();
+      this.m2 = readSetupChallenge(await this.receive());
     } catch (error) {
       if (error instanceof CodeExpired) throw new Unreachable('The box closed the connection before showing a code', { cause: error });
       throw error;

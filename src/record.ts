@@ -5,6 +5,7 @@
 import { OpackFloat } from './companion/opack.js';
 import { DEFAULT_PLAYER } from './mrp/player-state.js';
 import { nowPlayingDataOf, packNowPlayingData } from './mrp/packed-info.js';
+import { pictureTypeOf } from './mrp/playing.js';
 
 /** The connections a recording covers. */
 export type Channel = 'companion' | 'mrp';
@@ -28,22 +29,55 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 /**
  * A decoded message as JSON: bytes as `{ $bytes: base64 }`, big integers as `{ $bigint }`, OPACK
  * floats as `{ $float }` and OPACK dictionaries, whose keys need not be strings, as `{ $map }`.
+ * A finite budget limits the expanded entry, including repeated references.
+ * @throws RangeError when the conversion exceeds the budget
  */
-export function toJson(value: unknown): Json {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean' || typeof value === 'string') return value;
-  if (typeof value === 'number') return Number.isFinite(value) ? value : { $number: String(value) };
-  if (typeof value === 'bigint') return { $bigint: value.toString() };
-  if (value instanceof OpackFloat) return { $float: toJson(value.value) };
-  if (value instanceof Uint8Array) return { $bytes: Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('base64') };
-  if (Array.isArray(value)) return value.map(toJson);
-  if (value instanceof Map) return { $map: [...value].map(([key, each]) => [toJson(key), toJson(each)]) };
-  if (typeof value === 'object') {
-    const out: { [key: string]: Json } = {};
-    for (const [key, each] of Object.entries(value)) if (each !== undefined) out[key] = toJson(each);
-    return out;
-  }
-  return null;
+export function toJson(value: unknown, budget = Infinity): Json {
+  const spend = (size: number): void => {
+    budget -= size;
+    if (budget < 0) throw new RangeError('Recording entry is over the limit');
+  };
+  const visit = (value: unknown): Json => {
+    spend(32); // Allow for the value, its wrapper and structural overhead.
+    if (value === null || value === undefined) return null;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      spend(6 * value.length); // A UTF-16 code unit can take six bytes when escaped as JSON.
+      return value;
+    }
+    if (typeof value === 'number') return Number.isFinite(value) ? value : { $number: String(value) };
+    if (typeof value === 'bigint') {
+      const digits = value.toString();
+      spend(digits.length);
+      return { $bigint: digits };
+    }
+    if (value instanceof OpackFloat) return { $float: visit(value.value) };
+    if (value instanceof Uint8Array) {
+      spend(4 * Math.ceil(value.byteLength / 3));
+      return { $bytes: Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('base64') };
+    }
+    if (Array.isArray(value)) {
+      const items: Json[] = [];
+      for (const each of value) items.push(visit(each));
+      return items;
+    }
+    if (value instanceof Map) {
+      const entries: Json[] = [];
+      for (const [key, each] of value) entries.push([visit(key), visit(each)]);
+      return { $map: entries };
+    }
+    if (typeof value === 'object') {
+      const out: { [key: string]: Json } = {};
+      for (const [key, each] of Object.entries(value)) {
+        if (each === undefined) continue;
+        spend(6 * key.length);
+        out[key] = visit(each);
+      }
+      return out;
+    }
+    return null;
+  };
+  return visit(value);
 }
 
 /** JSON from `toJson` as the values it came from. */
@@ -70,16 +104,13 @@ export function createRecording(): { recorder: Recorder; entries: Recorded[] } {
 
 /** Strings kept as they are: what kind of box and app it is, and protocol words, never who or what. */
 const keptStrings = new Set([
-  '_em', '_ec', '_srvT', '_sv', 'bundleIdentifier', 'displayName', 'localizedModelName', 'modelID',
+  '_em', '_ec', '_srvT', '_sv', 'bundleIdentifier', 'localizedModelName', 'modelID',
   'systemBuildVersion', 'systemMediaApplication', 'applicationBundleIdentifier', 'applicationBundleVersion',
   'parentApplicationBundleIdentifier', 'protocolVersion', 'model', 'sourceVersion', 'osBuildVersion',
 ]);
 
 /** Values kept wherever they appear: protocol constants that a box sends in place of an id. */
 const keptValues = new Set([DEFAULT_PLAYER]);
-
-/** Bytes kept from the start: enough to tell a picture's type. */
-const pictureFields = new Set(['artworkData']);
 
 /**
  * A recording with every name, id, title and key replaced. Each distinct string becomes the
@@ -107,9 +138,14 @@ export function scrub(entries: readonly Recorded[]): Recorded[] {
       const title = episodeTitle === undefined ? {} : { episodeTitle: placeholder('episodeTitle', episodeTitle) };
       return { $bytes: packNowPlayingData({ ...numbers, ...title }).toString('base64') };
     }
-    const kept = pictureFields.has(key) ? Math.min(data.length, 16) : 0;
     const out = Buffer.alloc(data.length);
-    data.copy(out, 0, 0, kept);
+    const type = key === 'artworkData' ? pictureTypeOf(data) : null;
+    if (type === 'image/jpeg') data.copy(out, 0, 0, 2);
+    if (type === 'image/png') data.copy(out, 0, 0, 4);
+    if (type === 'image/webp') {
+      data.copy(out, 0, 0, 4);
+      data.copy(out, 8, 8, 12);
+    }
     return { $bytes: out.toString('base64') };
   };
   // A Companion message's `_i` names the request; deeper down, `_i` is a client's id.

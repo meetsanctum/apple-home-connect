@@ -8,10 +8,10 @@ import type { Socket } from 'node:net';
 import { connectSocket } from '../net.js';
 import { hkdfSha512 } from '../util/crypto.js';
 import { VerifyExchange } from '../auth/verify.js';
-import { FrameType, encodeFrame, parseFrames, type Frame } from './framing.js';
+import { FrameType, encodeFrame, readFrame, type Frame } from './framing.js';
 import { CompanionSession } from './companion-session.js';
 import { opackEncode, opackDecode, type OpackValue, type OpackDict } from './opack.js';
-import { MAX_COMPANION_FRAME, MAX_PAIRING_MESSAGE } from '../limits.js';
+import { MAX_COMPANION_FRAME, MAX_PAIRING_MESSAGE, MAX_RECORDING_ENTRY } from '../limits.js';
 import { AppleHomeError, Closed, ProtocolError, Refused, Unreachable, fromSocketError } from '../errors.js';
 import { loggerOf, type Logger } from '../logger.js';
 import { toJson, type Recorder } from '../record.js';
@@ -69,7 +69,7 @@ export class CompanionConnection extends EventEmitter implements CompanionChanne
   private transferId = 1;
   private timedOutIds = new Map<number, NodeJS.Timeout>();
   private pendingRequests = new Map<number, { resolve: (value: OpackDict) => void; reject: (error: Error) => void }>();
-  private frameWaiter?: { type: FrameType; resolve: (frame: Frame) => void; reject: (error: Error) => void };
+  private frameWaiter?: { last: boolean; resolve: (frame: Frame) => void; reject: (error: Error) => void };
   private readonly log: Required<Logger>;
   private readonly recorder?: Recorder;
   private started?: number;
@@ -87,7 +87,7 @@ export class CompanionConnection extends EventEmitter implements CompanionChanne
 
   /**
    * Open the connection and run pair-verify; resolves once messages are encrypted.
-   * @throws PairingLost where the box doesn't know these keys, Unreachable, ProtocolError or Closed
+   * @throws PairingLost where the box's signature fails, Refused, Unreachable, ProtocolError or Closed
    */
   async connect(): Promise<void> {
     if (this.connecting || this.socket) throw new Error('Companion already connected');
@@ -119,7 +119,7 @@ export class CompanionConnection extends EventEmitter implements CompanionChanne
     this.writePairing(FrameType.PV_Start, exchange.m1(), new Map([['_auTy', 4]]));
     const m3 = await exchange.m3(await m2);
     if (this.closed) throw new Closed('Closed while connecting');
-    const m4 = this.pairingReply();
+    const m4 = this.pairingReply(true);
     this.writePairing(FrameType.PV_Next, m3);
     const secret = exchange.m4(await m4);
     const outputKey = await hkdfSha512(secret, '', 'ClientEncrypt-main', 32);
@@ -128,6 +128,7 @@ export class CompanionConnection extends EventEmitter implements CompanionChanne
     this.session = new CompanionSession(outputKey, inputKey);
     // Frames that came with M4 are encrypted ones.
     if (this.buffer.length > 0) this.processEncryptedFrames();
+    this.socket?.resume();
   }
 
   /** Send HAP data as `{ _pd, ...extra }`, unencrypted. */
@@ -137,7 +138,7 @@ export class CompanionConnection extends EventEmitter implements CompanionChanne
   }
 
   /** The `_pd` of the next PV_Next frame; register before writing, so a fast reply isn't missed. */
-  private async pairingReply(): Promise<Buffer> {
+  private async pairingReply(last = false): Promise<Buffer> {
     const frame = await new Promise<Frame>((resolve, reject) => {
       if (this.closed) { reject(new Closed('Closed while connecting')); return; }
       const timer = setTimeout(() => {
@@ -145,11 +146,10 @@ export class CompanionConnection extends EventEmitter implements CompanionChanne
         reject(new Unreachable("The box didn't answer pair-verify in time"));
       }, VERIFY_TIMEOUT_MS);
       this.frameWaiter = {
-        type: FrameType.PV_Next,
+        last,
         resolve: frame => { clearTimeout(timer); resolve(frame); },
         reject: error => { clearTimeout(timer); reject(error); },
       };
-      this.processRawFrames();
     });
     let decoded: OpackValue;
     try {
@@ -274,13 +274,16 @@ export class CompanionConnection extends EventEmitter implements CompanionChanne
 
   /** Before encryption: hand PV_Next frames to pair-verify; drop the rest. */
   private processRawFrames(): void {
-    const { frames, remainder } = parseFrames(this.buffer, MAX_PAIRING_MESSAGE);
-    this.buffer = remainder;
-    for (const frame of frames) {
+    while (this.buffer.length) {
+      const frame = readFrame(this.buffer, MAX_PAIRING_MESSAGE);
+      if (!frame) return;
+      this.buffer = this.buffer.subarray(4 + frame.payload.length);
       const waiter = this.frameWaiter;
-      if (waiter && waiter.type === frame.type) {
+      if (waiter && frame.type === FrameType.PV_Next) {
         this.frameWaiter = undefined;
+        if (waiter.last) this.socket?.pause();
         waiter.resolve(frame);
+        if (waiter.last) return;
       }
     }
   }
@@ -289,15 +292,14 @@ export class CompanionConnection extends EventEmitter implements CompanionChanne
   private processEncryptedFrames(): void {
     // A frame is a 4-byte header and ciphertext with its 16-byte tag, which the length counts.
     while (this.buffer.length >= 4 && this.session) {
-      const length = this.buffer.readUIntBE(1, 3);
-      if (length > MAX_COMPANION_FRAME) throw new ProtocolError(`A Companion frame of ${length} bytes is over the limit`);
-      if (this.buffer.length < 4 + length) break;
+      const frame = readFrame(this.buffer, MAX_COMPANION_FRAME);
+      if (!frame) break;
+      const { payload } = frame;
       const header = this.buffer.subarray(0, 4);
-      const payload = this.buffer.subarray(4, 4 + length);
-      this.buffer = this.buffer.subarray(4 + length);
+      this.buffer = this.buffer.subarray(4 + payload.length);
       // Companion leaves empty frames unencrypted; decrypting one would consume a nonce.
-      if (length === 0) continue;
-      if (length < 16) throw new ProtocolError('A Companion frame is shorter than its tag');
+      if (payload.length === 0) continue;
+      if (payload.length < 16) throw new ProtocolError('A Companion frame is shorter than its tag');
       let message: OpackValue;
       try {
         message = opackDecode(this.session.decrypt(header, payload));
@@ -336,9 +338,9 @@ export class CompanionConnection extends EventEmitter implements CompanionChanne
     const now = Date.now();
     this.started ??= now;
     try {
-      this.recorder({ channel: 'companion', direction, at: now - this.started, message: toJson(message) });
+      this.recorder({ channel: 'companion', direction, at: now - this.started, message: toJson(message, MAX_RECORDING_ENTRY) });
     } catch {
-      // A recorder that throws loses its entry, not the connection.
+      // An oversized entry or a failing recorder leaves the connection open.
     }
   }
 }

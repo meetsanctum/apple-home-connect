@@ -16,7 +16,7 @@ import { CompanionSession } from '../companion/companion-session.js';
 import { opackDecode, opackEncode, type OpackDict, type OpackValue } from '../companion/opack.js';
 import { HAPSession } from '../util/hap-session.js';
 import { buildDataStreamFrame, parseDataStreamFrame } from '../util/data-stream.js';
-import { parseHTTPMessage } from '../airplay/http-message.js';
+import { parseHTTPMessage, type ParsedHTTP } from '../airplay/http-message.js';
 import { MRPMessage, MessageType } from '../mrp/messages.js';
 import type { ProtocolMessage } from '../mrp/types.js';
 
@@ -162,6 +162,8 @@ export class FakeCompanion {
   private sessions = new Set<{ socket: Socket; session: CompanionSession }>();
   /** Whether pair-setup ends without M2, as a box does that won't show a code. */
   closeBeforeCode = false;
+  /** Controls sent in the same write as the final pair-verify reply. */
+  initialControls?: number;
 
   constructor(hap = new FakeHap()) {
     this.hap = hap;
@@ -220,7 +222,8 @@ export class FakeCompanion {
           } else if (frame.type === FrameType.PV_Start || frame.type === FrameType.PV_Next) {
             if (frame.type === FrameType.PV_Start) verifying = this.hap.verify();
             const reply = await verifying!.step(pd);
-            socket.write(encodeFrame(FrameType.PV_Next, opackEncode(new Map([['_pd', reply]]))));
+            const verifyReply = encodeFrame(FrameType.PV_Next, opackEncode(new Map([['_pd', reply]])));
+            let firstEvent: Buffer | undefined;
             if (verifying!.secret) {
               const output = await hkdfSha512(verifying!.secret, '', 'ServerEncrypt-main', 32);
               const input = await hkdfSha512(verifying!.secret, '', 'ClientEncrypt-main', 32);
@@ -228,7 +231,12 @@ export class FakeCompanion {
               const entry = { socket, session };
               this.sessions.add(entry);
               socket.on('close', () => this.sessions.delete(entry));
+              if (this.initialControls !== undefined) {
+                const event = new Map<OpackValue, OpackValue>([['_i', '_iMC'], ['_t', 1], ['_c', new Map([['_mcF', this.initialControls]])]]);
+                firstEvent = session.encrypt(FrameType.E_OPACK, opackEncode(event));
+              }
             }
+            socket.write(firstEvent ? Buffer.concat([verifyReply, firstEvent]) : verifyReply);
           }
         }
       }).catch(() => socket.destroy());
@@ -259,6 +267,8 @@ export class FakeCompanion {
 /** An MRP request's handler: messages to send back, each with the request's identifier unless it has its own. */
 export type MrpHandler = (request: ProtocolMessage) => ProtocolMessage[];
 
+type AirPlaySocket = 'control' | 'event' | 'data';
+
 /** The box's AirPlay service: pairing, RTSP and the event and data channels, MRP inside. */
 export class FakeAirPlay {
   readonly hap: FakeHap;
@@ -275,8 +285,15 @@ export class FakeAirPlay {
   readonly handlers = new Map<number, MrpHandler>();
   /** What the box says plays, as the SetState it answers a queue request with; undefined answers error 35. */
   nowPlaying?: ProtocolMessage['.setStateMessage'];
-  /** RTSP answers the event channel got. */
-  readonly eventAnswers: string[] = [];
+  /** Resolve when the fake receives a complete event reply. */
+  private resolveEventAnswer!: (reply: ParsedHTTP) => void;
+  readonly firstEventAnswer = new Promise<ParsedHTTP>(resolve => { this.resolveEventAnswer = resolve; });
+  readonly dataReplies: bigint[] = [];
+  readonly socketGroups: Record<AirPlaySocket, Set<Socket>> = { control: new Set(), event: new Set(), data: new Set() };
+  readonly controlRequests: string[] = [];
+  recordStatus = 200;
+  feedbackStatus = 200;
+  staleRecordReply = false;
   private dataSockets = new Set<{ socket: Socket; session: HAPSession }>();
   private servers: Server[] = [];
 
@@ -285,7 +302,7 @@ export class FakeAirPlay {
     this.handlers.set(MessageType.DeviceInfo, () => [{ type: MessageType.DeviceInfo, '.deviceInfoMessage': { uniqueIdentifier: 'box', name: 'Box', logicalDeviceCount: 1 } }]);
     this.handlers.set(MessageType.PlaybackQueueRequest, request => this.nowPlaying
       ? [{ type: MessageType.SetState, '.setStateMessage': this.withArtwork(request) }]
-      : [{ type: 0, errorCode: 35, errorDescription: 'Could not find the specified now playing client' }]);
+      : [{ errorCode: 35, errorDescription: 'Could not find the specified now playing client' }]);
     this.handlers.set(MessageType.SendCommand, () => [{ type: MessageType.SendCommandResult, '.sendCommandResultMessage': { sendError: 0 } }]);
   }
 
@@ -311,12 +328,25 @@ export class FakeAirPlay {
     for (const { socket, session } of this.dataSockets) socket.write(session.encrypt(frame));
   }
 
-  /** Drop every connection. */
-  drop(): void {
-    for (const { socket } of this.dataSockets) socket.destroy();
+  sync(sequence: bigint): void {
+    const frame = buildDataStreamFrame();
+    frame.writeBigUInt64BE(sequence, 20);
+    for (const { socket, session } of this.dataSockets) socket.write(session.encrypt(frame));
+  }
+
+  /** Drop the sockets for one channel. */
+  drop(channel: AirPlaySocket): void {
+    for (const socket of this.socketGroups[channel]) socket.destroy();
+  }
+
+  private track(socket: Socket, channel: AirPlaySocket): void {
+    const sockets = this.socketGroups[channel];
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
   }
 
   private accept(socket: Socket): void {
+    this.track(socket, 'control');
     let buffer: Buffer = Buffer.alloc(0);
     let plain: Buffer = Buffer.alloc(0) as Buffer;
     let setup: ((body: Buffer) => Promise<Buffer>) | undefined;
@@ -340,8 +370,10 @@ export class FakeAirPlay {
           if (!request) return;
           plain = plain.subarray(request.totalSize);
           const [method, path] = request.startLine.split(' ');
-          const answer = (status: number, body: Buffer = Buffer.alloc(0), protocol = control ? 'RTSP/1.0' : 'HTTP/1.1'): void => {
-            const head = `${protocol} ${status} ${status === 200 ? 'OK' : 'Error'}\r\nContent-Length: ${body.length}\r\n${request.headers.cseq ? `CSeq: ${request.headers.cseq}\r\n` : ''}\r\n`;
+          if (control) this.controlRequests.push(method);
+          const answer = (status: number, body: Buffer = Buffer.alloc(0), cseq = request.headers.cseq): void => {
+            const protocol = control ? 'RTSP/1.0' : 'HTTP/1.1';
+            const head = `${protocol} ${status} ${status === 200 ? 'OK' : 'Error'}\r\nContent-Length: ${body.length}\r\n${cseq ? `CSeq: ${cseq}\r\n` : ''}\r\n`;
             const bytes = Buffer.concat([Buffer.from(head), body]);
             socket.write(control ? control.encrypt(bytes) : bytes);
           };
@@ -370,7 +402,12 @@ export class FakeAirPlay {
             }
             continue;
           }
-          if (control) { answer(200); continue; }
+          if (control && method === 'RECORD') {
+            if (this.staleRecordReply) answer(200, Buffer.alloc(0), String(Number(request.headers.cseq) - 1));
+            answer(this.recordStatus);
+            continue;
+          }
+          if (control) { answer(path === '/feedback' ? this.feedbackStatus : 200); continue; }
           answer(404);
         }
       }).catch(() => socket.destroy());
@@ -381,14 +418,21 @@ export class FakeAirPlay {
     const output = await hkdfSha512(secret, 'Events-Salt', 'Events-Write-Encryption-Key', 32);
     const input = await hkdfSha512(secret, 'Events-Salt', 'Events-Read-Encryption-Key', 32);
     const server = createServer(socket => {
+      this.track(socket, 'event');
       const session = new HAPSession(output, input);
       let buffer: Buffer = Buffer.alloc(0);
+      let plain: Buffer = Buffer.alloc(0);
       socket.on('error', () => {});
       socket.on('data', (data: Buffer) => {
         buffer = Buffer.concat([buffer, data]);
         const { plaintext, rest } = session.decryptAvailable(buffer);
         buffer = rest;
-        if (plaintext.length) this.eventAnswers.push(plaintext.toString());
+        plain = Buffer.concat([plain, plaintext]);
+        const reply = parseHTTPMessage(plain, 0);
+        if (reply) {
+          plain = plain.subarray(reply.totalSize);
+          this.resolveEventAnswer(reply);
+        }
       });
       // The box asks something on the event channel; the client answers 200 OK.
       socket.write(session.encrypt(Buffer.from('POST /command RTSP/1.0\r\nCSeq: 7\r\nServer: AirTunes/900.1\r\nContent-Length: 0\r\n\r\n')));
@@ -402,6 +446,7 @@ export class FakeAirPlay {
     const output = await hkdfSha512(secret, salt, 'DataStream-Input-Encryption-Key', 32);
     const input = await hkdfSha512(secret, salt, 'DataStream-Output-Encryption-Key', 32);
     const server = createServer(socket => {
+      this.track(socket, 'data');
       const session = new HAPSession(output, input);
       const entry = { socket, session };
       this.dataSockets.add(entry);
@@ -418,6 +463,7 @@ export class FakeAirPlay {
           const frame = parseDataStreamFrame(plain, 0);
           if (!frame) return;
           plain = plain.subarray(frame.totalSize);
+          if (frame.messageType === 'rply') this.dataReplies.push(frame.seqno);
           for (const bytes of frame.protobufMessages) {
             const message = MRPMessage.decode(bytes);
             this.received.push(message);
@@ -434,7 +480,9 @@ export class FakeAirPlay {
   }
 
   async stop(): Promise<void> {
-    this.drop();
+    this.drop('control');
+    this.drop('event');
+    this.drop('data');
     for (const server of [this.server, ...this.servers]) {
       server.close();
       // Connections still open would hold the server; the tests end them.

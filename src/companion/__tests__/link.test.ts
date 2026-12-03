@@ -79,10 +79,28 @@ it('keeps a power event that arrives while the check waits', async () => {
   expect(link.power).toBe('on');
   // The next check's answer is older than the event that comes before it.
   channel.answers.set('FetchAttentionState', () => new Promise(resolve => { release = () => resolve(new Map([['_c', new Map([['state', 3]])]])); }));
-  const check = (link as unknown as { ask(): Promise<void> }).ask();
+  const check = link.ask();
   channel.event('SystemStatus', new Map([['state', 1]]));
   release();
   await check;
+  expect(link.power).toBe('off');
+  link.close();
+});
+
+it('waits for the pending power check before starting another', async () => {
+  vi.useFakeTimers();
+  const channel = new TestChannel();
+  const link = new CompanionLink(channel, 1000);
+  await link.start(info);
+  let resolve!: (reply: OpackDict) => void;
+  const reply = new Promise<OpackDict>(done => { resolve = done; });
+  const ask = vi.fn(() => reply);
+  channel.answers.set('FetchAttentionState', ask);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(ask).toHaveBeenCalledTimes(1);
+  resolve(new Map([['_c', new Map([['state', 1]])]]));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(ask).toHaveBeenCalledTimes(2);
   expect(link.power).toBe('off');
   link.close();
 });

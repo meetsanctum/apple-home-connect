@@ -7,6 +7,7 @@ import bplistCreator from 'bplist-creator';
 import { parseBuffer } from 'bplist-parser';
 import { MAX_DATA_FRAME } from '../limits.js';
 import { ProtocolError } from '../errors.js';
+import { MRPMessage } from '../mrp/messages.js';
 
 /** Encode a non-negative integer (up to 2^32 - 1) as a protobuf-style unsigned varint. */
 export function encodeVarint(value: number): Buffer {
@@ -51,22 +52,35 @@ export function readLengthPrefixed(buf: Buffer, offset = 0): { data: Buffer; nex
 }
 
 /**
- * Split DataStream `params.data` into protobufs: an entry starting
- * with 0x08 (the ProtocolMessage `type` tag, never a valid length here) is the unprefixed rest of the
- * payload. Stops, keeping earlier messages, at an incomplete entry or one not starting with 0x08.
+ * Split DataStream `params.data` into protobufs. A prefixed envelope can carry a type or a
+ * correlated error without a type. An unprefixed envelope with the type tag takes the rest.
  */
 function splitProtobufs(data: Buffer): Buffer[] {
   const messages: Buffer[] = [];
   try {
     for (let offset = 0; offset < data.length;) {
-      if (data[offset] === 0x08) { messages.push(data.subarray(offset)); break; }
       const entry = readLengthPrefixed(data, offset);
-      if (!entry || entry.data[0] !== 0x08) break;
-      messages.push(entry.data);
-      offset = entry.next;
+      const startsWithType = data[offset] === 0x08;
+      if (entry && ((!startsWithType && entry.data[0] === 0x08) || isUntypedError(entry.data))) {
+        messages.push(entry.data);
+        offset = entry.next;
+        continue;
+      }
+      if (startsWithType) messages.push(data.subarray(offset));
+      break;
     }
   } catch { /* oversized prefix: keep earlier messages */ }
   return messages;
+}
+
+function isUntypedError(data: Buffer): boolean {
+  if (data[0] === 0x08) return false;
+  try {
+    const { type, identifier, errorCode } = MRPMessage.decode(data);
+    return type === undefined && Boolean(identifier) && errorCode !== undefined && errorCode !== 0;
+  } catch {
+    return false;
+  }
 }
 
 /**

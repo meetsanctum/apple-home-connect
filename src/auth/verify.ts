@@ -6,7 +6,7 @@
 import { generateKeyPairSync, diffieHellman, sign, verify, type KeyObject } from 'node:crypto';
 import { TlvTag, tlvEncode } from '../util/tlv.js';
 import { hkdfSha512, x25519PublicKeyFromRaw, ed25519PublicKeyFromRaw, ed25519PrivateKeyFromSeed } from '../util/crypto.js';
-import { readTlv, opened, sealed, TlvError } from './setup.js';
+import { readTlv, opened, sealed } from './setup.js';
 import { PairingLost, ProtocolError, Refused } from '../errors.js';
 import type { HAPCredentials } from './types.js';
 
@@ -29,14 +29,13 @@ export class VerifyExchange {
 
   /**
    * M3 from the box's M2, once its signature proves it holds the key from pair-setup.
-   * @throws PairingLost where the box doesn't know these keys or isn't the box they came from,
+   * @throws PairingLost if the box's signature fails, Refused for an unverified refusal,
    *   ProtocolError where M2 is malformed
    */
   async m3(m2Body: Buffer): Promise<Buffer> {
     const m2 = readTlv(m2Body, 'Pair-verify M2');
     const error = m2[TlvTag.Error]?.[0];
-    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys");
-    if (error !== undefined) throw new Refused(`The box refused pair-verify (error ${error})`);
+    if (error !== undefined) throw new Refused(`Unverified pair-verify refusal (error ${error})`);
     const serverPublicKey = m2[TlvTag.PublicKey];
     const sealedData = m2[TlvTag.EncryptedData];
     if (serverPublicKey?.length !== 32 || !sealedData) throw new ProtocolError('Pair-verify M2 has no public key or sealed data');
@@ -73,13 +72,12 @@ export class VerifyExchange {
 
   /**
    * Checks M4, and answers the session's shared secret.
-   * @throws PairingLost where the box doesn't know this client's keys
+   * @throws Refused for an unverified refusal
    */
   m4(m4Body: Buffer): Buffer {
     const m4 = readTlv(m4Body, 'Pair-verify M4');
     const error = m4[TlvTag.Error]?.[0];
-    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys");
-    if (error !== undefined && error !== 0) throw new Refused(`The box refused pair-verify (error ${error})`);
+    if (error !== undefined && error !== 0) throw new Refused(`Unverified pair-verify refusal (error ${error})`);
     if (!this.secret) throw new Error('Pair-verify M4 before M3');
     return this.secret;
   }

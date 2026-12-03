@@ -1,7 +1,7 @@
 /** The public calls end to end, against a fake box on localhost. */
 import { afterEach, describe, expect, it } from 'vitest';
-import { pairAirPlay, pairCompanion, connectCompanion, connectPlayer, clientDeviceIdOf, type Keys } from '../index.js';
-import { NotAllowed, PairingLost, ProtocolError, Refused, Sleeping, WrongCode } from '../errors.js';
+import { pairAirPlay, pairCompanion, connectCompanion, connectPlayer, type Keys } from '../index.js';
+import { Closed, NotAllowed, PairingLost, ProtocolError, Refused, Sleeping, Unreachable, WrongCode } from '../errors.js';
 import { createRecording } from '../record.js';
 import { MessageType } from '../mrp/messages.js';
 import { FakeAirPlay, FakeCompanion, FakeHap } from './fake-box.js';
@@ -34,13 +34,13 @@ const until = async (check: () => boolean, ms = 2000): Promise<void> => {
   }
 };
 
-async function pairedCompanion(): Promise<{ box: FakeCompanion; keys: Keys }> {
+async function pairedCompanion(): Promise<{ box: FakeCompanion; keys: Keys<'companion'> }> {
   const box = await companionBox();
   const pairing = await pairCompanion(endpoint(box), { name: 'Test Remote' });
   return { box, keys: await pairing.finish('1234') };
 }
 
-async function pairedAirPlay(): Promise<{ box: FakeAirPlay; keys: Keys }> {
+async function pairedAirPlay(): Promise<{ box: FakeAirPlay; keys: Keys<'airplay'> }> {
   const box = await airPlayBox();
   const pairing = await pairAirPlay(endpoint(box));
   return { box, keys: await pairing.finish('1234') };
@@ -63,8 +63,7 @@ describe('pairCompanion', () => {
   it('says a box that won\'t pair has no room', async () => {
     const box = await companionBox();
     box.hap.setupError = 4;
-    const pairing = await pairCompanion(endpoint(box));
-    await expect(pairing.finish('1234')).rejects.toThrow(NotAllowed);
+    await expect(pairCompanion(endpoint(box))).rejects.toThrow(NotAllowed);
   });
 });
 
@@ -85,6 +84,13 @@ describe('pairAirPlay', () => {
     const pairing = await pairAirPlay(endpoint(box));
     await expect(pairing.finish('9999')).rejects.toThrow(WrongCode);
   });
+
+  it('rejects a code submitted after cancellation', async () => {
+    const box = await airPlayBox();
+    const pairing = await pairAirPlay(endpoint(box));
+    pairing.close();
+    await expect(pairing.finish('1234')).rejects.toThrow(Closed);
+  });
 });
 
 describe('connectCompanion', () => {
@@ -93,9 +99,26 @@ describe('connectCompanion', () => {
     const link = kept(await connectCompanion(endpoint(box), keys));
     expect(link.power).toBe('on');
     const info = box.received.find(each => each.identifier === '_systemInfo')!.content;
-    expect(info.get('_pubID')).toBe(clientDeviceIdOf(keys));
+    const id = info.get('_pubID');
+    expect(id).toMatch(/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/);
     expect(info.get('_idsID')).toBe(keys.clientId);
     expect(box.received.some(each => each.identifier === '_interest')).toBe(true);
+    link.close();
+
+    const otherKeys = await (await pairCompanion(endpoint(box))).finish('1234');
+    kept(await connectCompanion(endpoint(box), otherKeys));
+    const advertised = () => box.received.filter(each => each.identifier === '_systemInfo').at(-1)!.content.get('_pubID');
+    expect(advertised()).not.toBe(id);
+    kept(await connectCompanion(endpoint(box), keys));
+    expect(advertised()).toBe(id);
+  });
+
+  it('receives an encrypted event sent with the last pairing reply', async () => {
+    const { box, keys } = await pairedCompanion();
+    box.initialControls = 0x103;
+    const link = kept(await connectCompanion(endpoint(box), keys));
+    expect(link.controls).toBe(0x103);
+    expect(link.power).toBe('on');
   });
 
   it('follows power, volume steps and controls as the box reports them', async () => {
@@ -131,10 +154,10 @@ describe('connectCompanion', () => {
     await expect(link.sleep()).rejects.toThrow(Refused);
   });
 
-  it('says the pairing is lost where the box forgot the keys', async () => {
+  it('reports an unverified refusal where the box forgot the keys', async () => {
     const { box, keys } = await pairedCompanion();
     box.hap.forget();
-    await expect(connectCompanion(endpoint(box), keys)).rejects.toThrow(PairingLost);
+    await expect(connectCompanion(endpoint(box), keys)).rejects.toThrow(Refused);
   });
 
   it('says the pairing is lost where another box answers at the address', async () => {
@@ -184,13 +207,19 @@ describe('connectPlayer', () => {
     expect(player.can('pause')).toBe('yes');
     expect(player.can('seek')).toBe('no');
     expect(player.can('next')).toBe('no');
-    expect(box.eventAnswers.join('')).toMatch(/^RTSP\/1\.0 200 OK[\s\S]*CSeq: 7/);
+    const reply = await box.firstEventAnswer;
+    expect(reply?.startLine).toBe('RTSP/1.0 200 OK');
+    expect(reply?.headers.cseq).toBe('7');
+    const sequence = 0x123456789abcdef0n;
+    box.sync(sequence);
+    await until(() => box.dataReplies.includes(sequence));
   });
 
   it('opens with nothing playing where no app plays', async () => {
     const { box, keys } = await pairedAirPlay();
     const player = kept(await connectPlayer(endpoint(box), keys));
     expect(player.playing).toEqual({ state: 'unknown', app: null, title: '', artist: '', album: '', series: '' });
+    await expect(player.picture()).resolves.toBeNull();
   });
 
   it('follows what the box pushes', async () => {
@@ -230,6 +259,37 @@ describe('connectPlayer', () => {
     expect(await player.picture()).toBeNull();
   });
 
+  it.each(['control', 'event', 'data'] as const)('ends pending commands once when the %s socket drops', async channel => {
+    const { box, keys } = await pairedAirPlay();
+    const player = kept(await connectPlayer(endpoint(box), keys));
+    const closes: string[] = [];
+    player.on('close', reason => closes.push(reason));
+    box.handlers.set(MessageType.SendCommand, () => []);
+    let rejected = false;
+    const pending = expect(player.send('pause')).rejects.toThrow(Unreachable).then(() => { rejected = true; });
+    await until(() => box.received.some(each => each.type === MessageType.SendCommand));
+    box.drop(channel);
+    await until(() => rejected && closes.length > 0 && Object.values(box.socketGroups).every(sockets => sockets.size === 0));
+    await pending;
+    expect(closes).toEqual(['closed']);
+  });
+
+  it.each([false, true])('rejects RECORD status 454 with a stale reply present (%s)', async stale => {
+    const { box, keys } = await pairedAirPlay();
+    box.staleRecordReply = stale;
+    box.recordStatus = 454;
+    await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(/RTSP RECORD \(status 454\)/);
+    expect(box.controlRequests).toEqual(['SETUP', 'RECORD']);
+  });
+
+  it('closes the player after a failed feedback response', async () => {
+    const { box, keys } = await pairedAirPlay();
+    box.feedbackStatus = 454;
+    const player = kept(await connectPlayer(endpoint(box), keys));
+    const closed = new Promise(resolve => player.on('close', resolve));
+    await expect(closed).resolves.toBe('closed');
+  });
+
   it('closes with "sleep" when the box goes to sleep', async () => {
     const { box, keys } = await pairedAirPlay();
     const player = kept(await connectPlayer(endpoint(box), keys));
@@ -249,10 +309,10 @@ describe('connectPlayer', () => {
     await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(Sleeping);
   });
 
-  it('says the pairing is lost where the box forgot the keys', async () => {
+  it('reports an unverified refusal where the box forgot the keys', async () => {
     const { box, keys } = await pairedAirPlay();
     box.hap.forget();
-    await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(PairingLost);
+    await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(Refused);
   });
 
   it('refuses a data port outside the box range', async () => {
@@ -277,7 +337,7 @@ describe('connectPlayer', () => {
 });
 
 it('refuses keys that aren\'t keys before connecting', async () => {
-  await expect(connectCompanion({ address: '127.0.0.1', port: 1, name: 'x', model: 'y' }, { clientId: 'a', clientLTSK: 'zz', clientLTPK: '', serverLTPK: '', serverId: 'b' }))
+  await expect(connectCompanion({ address: '127.0.0.1', port: 1, name: 'x', model: 'y' }, { service: 'companion', clientId: 'a', clientLTSK: 'zz', clientLTPK: '', serverLTPK: '', serverId: 'b' }))
     .rejects.toThrow(TypeError);
   await expect(pairCompanion({ address: '', port: 1 })).rejects.toThrow(TypeError);
 });

@@ -3,7 +3,7 @@
  * keeps the lower-level error it came from as its `cause`.
  */
 
-/** Base class of every error this library throws on purpose. */
+/** Base class for device and connection errors. */
 export class AppleHomeError extends Error {
   override name = 'AppleHomeError';
 }
@@ -23,7 +23,7 @@ export class NotAllowed extends AppleHomeError {
   override name = 'NotAllowed';
 }
 
-/** The box no longer knows these keys: it was reset, or the pairing was removed on it. Pair again. */
+/** The device's signature does not match the saved pairing key. */
 export class PairingLost extends AppleHomeError {
   override name = 'PairingLost';
 }

@@ -12,11 +12,11 @@ import { connectSocket, hostForURL } from '../net.js';
 import { HAPSession } from '../util/hap-session.js';
 import { hkdfSha512 } from '../util/crypto.js';
 import { VerifyExchange } from '../auth/verify.js';
-import { parseHTTPMessage, type ParsedHTTP } from './http-message.js';
+import { parseHTTPMessage, statusOf, type ParsedHTTP } from './http-message.js';
 import { EventChannel, EVENT_KEYS } from './event-channel.js';
 import { DataChannel, dataKeys } from './data-channel.js';
 import { MAX_PAIRING_MESSAGE, MAX_RTSP_BODY, isBoxPort } from '../limits.js';
-import { AppleHomeError, Closed, ProtocolError, Unreachable, fromSocketError } from '../errors.js';
+import { AppleHomeError, Closed, ProtocolError, Refused, Unreachable, fromSocketError } from '../errors.js';
 import { loggerOf, type Logger } from '../logger.js';
 import type { HAPCredentials } from '../auth/types.js';
 import type { MrpTransport } from '../mrp/session.js';
@@ -43,7 +43,7 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
   private secret?: Buffer;
   private received: Buffer = Buffer.alloc(0);
   private plaintext: Buffer = Buffer.alloc(0);
-  private waiter?: { resolve: (message: ParsedHTTP) => void; reject: (error: Error) => void };
+  private waiter?: { cseq?: string; resolve: (message: ParsedHTTP) => void; reject: (error: Error) => void };
   private queue: Promise<unknown> = Promise.resolve();
   private cseq = 0;
   private readonly sessionId = String(Math.floor(Math.random() * 0xffffffff));
@@ -69,7 +69,7 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
 
   /**
    * Set the session up as far as an open data channel; MRP's handshake comes after.
-   * @throws PairingLost, Unreachable, ProtocolError or Closed
+   * @throws PairingLost, Refused, Unreachable, ProtocolError or Closed
    */
   async open(): Promise<void> {
     try {
@@ -131,8 +131,9 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
 
   /** RTSP request, encrypted, with the headers every request carries. */
   private request(method: string, uri: string, headers: Record<string, string> = {}, body?: Buffer): Promise<ParsedHTTP> {
+    const cseq = String(++this.cseq);
     const all: Record<string, string> = {
-      CSeq: String(++this.cseq),
+      CSeq: cseq,
       'User-Agent': 'AirPlay/620.14.6',
       'DACP-ID': this.dacpId,
       'Active-Remote': this.activeRemote,
@@ -144,14 +145,13 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
     for (const [name, value] of Object.entries(all)) head += `${name}: ${value}\r\n`;
     head += '\r\n';
     const plain = body ? Buffer.concat([Buffer.from(head), body]) : Buffer.from(head);
-    return this.exchange(plain, `RTSP ${method}`);
+    return this.exchange(plain, `RTSP ${method}`, cseq);
   }
 
   /**
-   * One request and its response; requests on the control socket take turns, so each response
-   * belongs to the request before it.
+   * One request and its response. Requests take turns, and RTSP replies must echo the CSeq.
    */
-  private exchange(plain: Buffer, what: string): Promise<ParsedHTTP> {
+  private exchange(plain: Buffer, what: string, cseq?: string): Promise<ParsedHTTP> {
     const turn = this.queue.then(() => new Promise<ParsedHTTP>((resolve, reject) => {
       const socket = this.socket;
       if (!socket || this.closed) { reject(new Closed('The AirPlay session is closed')); return; }
@@ -160,7 +160,14 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
         reject(new Unreachable(`The box didn't answer ${what} in time`));
       }, REPLY_TIMEOUT_MS);
       this.waiter = {
-        resolve: reply => { clearTimeout(timer); resolve(reply); },
+        cseq,
+        resolve: reply => {
+          clearTimeout(timer);
+          const status = statusOf(reply.startLine);
+          if (status === undefined) reject(new ProtocolError(`The box sent an invalid status for ${what}`));
+          else if (status < 200 || status >= 300) reject(new Refused(`The box refused ${what} (status ${status})`));
+          else resolve(reply);
+        },
         reject: error => { clearTimeout(timer); reject(error); },
       };
       const data = this.control ? this.control.encrypt(plain) : plain;
@@ -179,6 +186,7 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
         this.received = rest;
         this.plaintext = this.plaintext.length ? Buffer.concat([this.plaintext, plaintext]) : plaintext;
       } else {
+        if (!this.waiter) throw new ProtocolError('Unexpected plaintext on the AirPlay control connection');
         this.plaintext = this.plaintext.length ? Buffer.concat([this.plaintext, this.received]) : this.received;
         this.received = Buffer.alloc(0);
       }
@@ -187,9 +195,10 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
         if (!reply) return;
         this.plaintext = this.plaintext.subarray(reply.totalSize);
         const waiter = this.waiter;
+        if (!this.control && this.plaintext.length) throw new ProtocolError('Unexpected bytes after a plaintext AirPlay reply');
+        if (!waiter || (waiter.cseq !== undefined && reply.headers.cseq !== waiter.cseq)) continue;
         this.waiter = undefined;
-        // A response nobody waits for is one whose request timed out.
-        waiter?.resolve(reply);
+        waiter.resolve(reply);
       }
     } catch (error) {
       this.fail(error instanceof AppleHomeError ? error : new ProtocolError('Unreadable AirPlay data', { cause: error }));

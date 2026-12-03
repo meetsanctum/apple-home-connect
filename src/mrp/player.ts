@@ -29,7 +29,7 @@ const QUEUE_TIMEOUT_MS = 10_000;
 
 export class MrpPlayer extends EventEmitter implements Player {
   power: Power = 'unknown';
-  playing: Playing = nothingPlaying;
+  playing: Playing = { ...nothingPlaying };
   private model = new PlayerModel();
   private info = new NowPlayingInfo({ hasPlayback: false }, {});
   private ended: PlayerClose | null = null;
@@ -64,7 +64,7 @@ export class MrpPlayer extends EventEmitter implements Player {
     if (this.model.hasSelectedSnapshot) return;
     let reply: ProtocolMessage;
     try {
-      reply = await this.session.request(MRPMessage.playbackQueueRequest(), MessageType.SetState, QUEUE_TIMEOUT_MS);
+      reply = await this.session.request(MRPMessage.playbackQueueRequest(), MessageType.SetState, { timeoutMs: QUEUE_TIMEOUT_MS });
     } catch (error) {
       if (error instanceof MrpRefused && error.errorCode === MRP_ERROR_NO_NOW_PLAYING_CLIENT) return;
       throw error;
@@ -125,7 +125,17 @@ export class MrpPlayer extends EventEmitter implements Player {
   async picture(size = PICTURE_SIZE): Promise<Picture | null> {
     if (this.ended) throw new Closed('The player is closed');
     if (!(Number.isInteger(size) && size > 0 && size <= 4096)) throw new RangeError('A picture size is a whole number of pixels up to 4096');
-    const reply = await this.session.request(MRPMessage.playbackQueueRequest({ artworkWidth: size, artworkHeight: size }), MessageType.SetState, QUEUE_TIMEOUT_MS);
+    let reply: ProtocolMessage;
+    try {
+      reply = await this.session.request(
+        MRPMessage.playbackQueueRequest({ artworkWidth: size, artworkHeight: size }),
+        MessageType.SetState,
+        { timeoutMs: QUEUE_TIMEOUT_MS, publishReply: false },
+      );
+    } catch (error) {
+      if (error instanceof MrpRefused && error.errorCode === MRP_ERROR_NO_NOW_PLAYING_CLIENT) return null;
+      throw error;
+    }
     const item = reply['.setStateMessage']?.playbackQueue?.contentItems?.[0];
     const data = item?.artworkData;
     if (!(data instanceof Uint8Array) || data.byteLength === 0 || data.byteLength > MAX_PICTURE) return null;

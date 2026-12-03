@@ -24,6 +24,9 @@ export const MAX_RTSP_BODY = 1024 * 1024;
 /** One DataStream frame on the MRP data channel; artwork is the largest. */
 export const MAX_DATA_FRAME = 8 * 1024 * 1024;
 
+/** Estimated JSON size at which a single recording entry is skipped. */
+export const MAX_RECORDING_ENTRY = 16 * 1024 * 1024;
+
 /** Now-playing clients and players kept, and queue items per player. */
 export const MAX_CLIENTS = 32;
 export const MAX_PLAYERS = 16;

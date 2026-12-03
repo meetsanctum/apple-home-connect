@@ -2,11 +2,14 @@
 import { createHash } from 'node:crypto';
 import type { HAPCredentials } from './auth/types.js';
 
+export type PairingService = 'airplay' | 'companion';
+
 /**
  * What a pairing leaves for later connections, in hex: this client's id and Ed25519 key pair,
  * and the box's id and public key. Keep them secret: they let anyone act as this client.
  */
-export interface Keys {
+export interface Keys<Service extends PairingService = PairingService> {
+  readonly service: Service;
   clientId: string;
   /** This client's private key, as its 32-byte seed. */
   clientLTSK: string;
@@ -18,7 +21,9 @@ export interface Keys {
 const key32 = /^[0-9a-f]{64}$/i;
 
 /** Keys as the protocol layers take them. @throws TypeError where a field is missing or not 32 bytes of hex. */
-export function credentialsOf(keys: Keys): HAPCredentials {
+export function credentialsOf(keys: Keys, service: PairingService): HAPCredentials {
+  // Saved keys from before the tag was added can still be read by JavaScript callers.
+  if (keys?.service !== undefined && keys.service !== service) throw new TypeError(`Keys: expected ${service} pairing keys`);
   for (const field of ['clientLTSK', 'clientLTPK', 'serverLTPK'] as const) {
     if (typeof keys?.[field] !== 'string' || !key32.test(keys[field])) throw new TypeError(`Keys: ${field} must be 32 bytes of hex`);
   }
@@ -37,8 +42,9 @@ export function credentialsOf(keys: Keys): HAPCredentials {
 }
 
 /** The protocol layers' keys as callers keep them. */
-export function keysOf(credentials: HAPCredentials): Keys {
+export function keysOf<Service extends PairingService>(credentials: HAPCredentials, service: Service): Keys<Service> {
   return {
+    service,
     clientId: credentials.clientId,
     clientLTSK: credentials.clientLTSK.toString('hex'),
     clientLTPK: credentials.clientLTPK.toString('hex'),

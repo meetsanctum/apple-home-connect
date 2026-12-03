@@ -29,6 +29,16 @@ export interface Frame {
 /** Frame header length: 1 byte type + 3 bytes length. */
 const HEADER_SIZE = 4;
 
+/** Read one frame, with its payload pointing into the input buffer. */
+export function readFrame(buffer: Buffer, maxLength: number, offset = 0): Frame | null {
+  if (buffer.length - offset < HEADER_SIZE) return null;
+  const length = buffer.readUIntBE(offset + 1, 3);
+  if (length > maxLength) throw new ProtocolError(`A Companion frame of ${length} bytes is over the limit`);
+  const end = offset + HEADER_SIZE + length;
+  if (end > buffer.length) return null;
+  return { type: buffer[offset] as FrameType, payload: buffer.subarray(offset + HEADER_SIZE, end) };
+}
+
 /**
  * Build a frame from a type and payload.
  * @throws {RangeError} if the payload does not fit the 3-byte length field (max 16 MiB - 1)
@@ -58,22 +68,11 @@ export function parseFrames(buffer: Buffer, maxLength = 0xffffff): { frames: Fra
   const frames: Frame[] = [];
   let offset = 0;
 
-  while (offset + HEADER_SIZE <= buffer.length) {
-    const type = buffer[offset] as FrameType;
-    const length =
-      (buffer[offset + 1] << 16) |
-      (buffer[offset + 2] << 8) |
-      buffer[offset + 3];
-
-    if (offset + HEADER_SIZE + length > buffer.length) {
-      break; // incomplete frame
-    }
-
-    const payload = Buffer.from(
-      buffer.subarray(offset + HEADER_SIZE, offset + HEADER_SIZE + length),
-    );
-    frames.push({ type, payload });
-    offset += HEADER_SIZE + length;
+  while (offset < buffer.length) {
+    const frame = readFrame(buffer, maxLength, offset);
+    if (!frame) break;
+    frames.push({ type: frame.type, payload: Buffer.from(frame.payload) });
+    offset += HEADER_SIZE + frame.payload.length;
   }
 
   return { frames, remainder: Buffer.from(buffer.subarray(offset)) };

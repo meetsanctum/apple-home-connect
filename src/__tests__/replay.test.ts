@@ -7,11 +7,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { connectCompanion, connectPlayer, pairAirPlay, pairCompanion } from '../index.js';
-import { createRecording, scrub } from '../record.js';
+import { createRecording, fromJson, scrub, toJson, type Recorded } from '../record.js';
 import { nowPlayingDataOf, packNowPlayingData } from '../mrp/packed-info.js';
 import { replay, type RecordingFile } from '../replay.js';
 import { MessageType } from '../mrp/messages.js';
 import { FakeAirPlay, FakeCompanion, FakeHap } from './fake-box.js';
+import type { OpackValue } from '../companion/opack.js';
 
 const boxes: { stop(): Promise<void> }[] = [];
 afterEach(async () => { for (const box of boxes.splice(0)) await box.stop(); });
@@ -60,15 +61,74 @@ it('replays a scrubbed recording of the fake box to the same result', async () =
 });
 
 const dir = join(import.meta.dirname, 'recordings');
-const files = (() => { try { return readdirSync(dir).filter(name => name.endsWith('.json')); } catch { return []; } })();
+const files = readdirSync(dir).filter(name => name.endsWith('.json'));
 
-describe.skipIf(files.length === 0)('recordings of real boxes', () => {
+describe('recordings of real boxes', () => {
+  it('includes the Apple TV recordings', () => {
+    expect(files).toEqual(expect.arrayContaining(['appletv6-2-youtube-paused.json', 'appletv14-1-netflix.json']));
+  });
+
   for (const name of files) {
     it(name, async () => {
       const file = JSON.parse(readFileSync(join(dir, name), 'utf8')) as RecordingFile;
       expect(await replay(file.entries, { name: 'Box', model: file.box.model })).toEqual(file.expected);
     });
   }
+});
+
+it('replays power changes from checks after startup', async () => {
+  const entries: Recorded[] = [];
+  function send(identifier: string, id: number) {
+    entries.push({
+      channel: 'companion', direction: 'out', at: entries.length,
+      message: toJson(new Map<OpackValue, OpackValue>([['_t', 2], ['_i', identifier], ['_x', id]])),
+    });
+  }
+  function answer(id: number, state?: number) {
+    entries.push({
+      channel: 'companion', direction: 'in', at: entries.length,
+      message: toJson(new Map<OpackValue, OpackValue>([['_t', 3], ['_x', id], ['_c', new Map(state === undefined ? [] : [['state', state]])]])),
+    });
+  }
+  send('_systemInfo', 1);
+  answer(1);
+  send('TVRCSessionStart', 2);
+  answer(2);
+  send('FetchAttentionState', 3);
+  answer(3, 3);
+  send('FetchAttentionState', 4);
+  send('_hidC', 5);
+  answer(5);
+  answer(4, 1);
+  expect((await replay(entries)).link?.power).toBe('off');
+});
+
+it('limits repeated values in a single recording entry', () => {
+  const bytes = Buffer.alloc(1024);
+  expect(() => toJson([bytes, bytes], 2048)).toThrow(RangeError);
+  expect(fromJson(toJson([bytes], 2048))).toEqual([bytes]);
+});
+
+it('scrubs display names across origins and players', () => {
+  const message = {
+    origin: { displayName: 'Personal origin name' },
+    player: { displayName: 'Personal player name' },
+  };
+  const [entry] = scrub([{ at: 0, channel: 'mrp', direction: 'in', message }]);
+  expect(entry?.message).toMatchObject({
+    origin: { displayName: 'displayName-1' },
+    player: { displayName: 'displayName-2' },
+  });
+});
+
+it.each([
+  [Buffer.from('private'), Buffer.alloc(7)],
+  [Buffer.from([0xff, 0xd8, 0xff, 42]), Buffer.from([0xff, 0xd8, 0, 0])],
+  [Buffer.from([0x89, 0x50, 0x4e, 0x47, 42]), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0])],
+  [Buffer.from('RIFF1234WEBPdata'), Buffer.from('RIFF\0\0\0\0WEBP\0\0\0\0')],
+])('keeps only recognized artwork signature bytes', (data, expected) => {
+  const [entry] = scrub([{ at: 0, channel: 'mrp', direction: 'in', message: toJson({ artworkData: data }) }]);
+  expect(fromJson(entry!.message)).toEqual({ artworkData: expected });
 });
 
 it('scrubs 64-bit numbers into numbers, keeping timestamps', () => {

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { encodeFrame, parseFrames, FrameType } from '../framing.js';
+import { MAX_PAIRING_MESSAGE } from '../../limits.js';
+import { ProtocolError } from '../../errors.js';
 
 describe('Companion Framing', () => {
   it('encodes a frame with type and payload', () => {
@@ -56,6 +58,12 @@ describe('Companion Framing', () => {
     const { frames, remainder } = parseFrames(raw);
     expect(frames.length).toBe(0);
     expect(remainder).toEqual(raw);
+  });
+
+  it('rejects an oversized pairing frame as soon as its header arrives', () => {
+    const frame = encodeFrame(FrameType.PV_Next, Buffer.alloc(MAX_PAIRING_MESSAGE + 1));
+    expect(() => parseFrames(frame.subarray(0, 4), MAX_PAIRING_MESSAGE)).toThrow(ProtocolError);
+    expect(() => parseFrames(frame, MAX_PAIRING_MESSAGE)).toThrow(ProtocolError);
   });
 
   it('handles empty buffer', () => {

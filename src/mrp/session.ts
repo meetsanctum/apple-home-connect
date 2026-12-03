@@ -8,6 +8,7 @@ import type { ProtocolMessage } from './types.js';
 import { Closed, Refused, Unreachable } from '../errors.js';
 import { loggerOf, type Logger } from '../logger.js';
 import { toJson, type Recorder } from '../record.js';
+import { MAX_RECORDING_ENTRY } from '../limits.js';
 
 /**
  * What carries MRP messages: AirPlay's data channel, or a recording in tests. Emits `message`
@@ -40,6 +41,7 @@ interface Waiter {
   /** Undefined takes a reply of any type. */
   type?: number;
   identifier?: string;
+  publishReply: boolean;
   resolve: (message: ProtocolMessage) => void;
   reject: (error: Error) => void;
 }
@@ -47,7 +49,7 @@ interface Waiter {
 const isError = (message: ProtocolMessage): boolean => typeof message.errorCode === 'number' && message.errorCode !== 0;
 
 /**
- * Emits `message` with each decoded message, before the request it answers resolves, and
+ * Emits `message` with decoded updates, before the request they answer resolves, and
  * `close` once with the transport's reason.
  */
 export class MrpSession extends EventEmitter {
@@ -92,15 +94,19 @@ export class MrpSession extends EventEmitter {
    * Send a request and resolve with the reply that carries its identifier, of `type` where given.
    * @throws MrpRefused on an error reply, Unreachable without one in time, Closed
    */
-  async request(message: Buffer, type: MessageType | undefined, timeoutMs = 5000): Promise<ProtocolMessage> {
+  async request(
+    message: Buffer,
+    type: MessageType | undefined,
+    { timeoutMs = 5000, publishReply = true } = {},
+  ): Promise<ProtocolMessage> {
     const identifier = MRPMessage.decode(message).identifier;
     if (!identifier) throw new Error('An MRP request needs an identifier');
-    const reply = this.wait(type, identifier, timeoutMs);
+    const reply = this.wait(type, identifier, timeoutMs, publishReply);
     this.send(message).catch(error => this.waiters.find(each => each.identifier === identifier)?.reject(error));
     return reply;
   }
 
-  private wait(type: number | undefined, identifier: string | undefined, timeoutMs: number): Promise<ProtocolMessage> {
+  private wait(type: number | undefined, identifier: string | undefined, timeoutMs: number, publishReply = true): Promise<ProtocolMessage> {
     return new Promise((resolve, reject) => {
       if (this.closed) { reject(new Closed('The player is closed')); return; }
       const remove = (): void => {
@@ -108,7 +114,7 @@ export class MrpSession extends EventEmitter {
         this.waiters = this.waiters.filter(each => each !== waiter);
       };
       const waiter: Waiter = {
-        type, identifier,
+        type, identifier, publishReply,
         resolve: message => { remove(); resolve(message); },
         reject: error => { remove(); reject(error); },
       };
@@ -128,15 +134,17 @@ export class MrpSession extends EventEmitter {
       return;
     }
     this.record('in', message);
-    try {
-      this.emit('message', message);
-    } catch (error) {
-      this.log.warn('An MRP listener threw', { error: String(error) });
-    }
     // A box answers an error without a type, so an error with the identifier ends a typed wait.
     const waiter = this.waiters.find(each =>
       (each.identifier === undefined || each.identifier === message.identifier) &&
       (each.type === undefined || each.type === message.type || (each.identifier !== undefined && isError(message))));
+    if (waiter?.publishReply !== false) {
+      try {
+        this.emit('message', message);
+      } catch (error) {
+        this.log.warn('An MRP listener threw', { error: String(error) });
+      }
+    }
     if (!waiter) return;
     if (isError(message)) waiter.reject(new MrpRefused(message.errorCode!, message.errorDescription));
     else waiter.resolve(message);
@@ -147,9 +155,9 @@ export class MrpSession extends EventEmitter {
     const now = Date.now();
     this.started ??= now;
     try {
-      this.options.recorder({ channel: 'mrp', direction, at: now - this.started, message: toJson(message) });
+      this.options.recorder({ channel: 'mrp', direction, at: now - this.started, message: toJson(message, MAX_RECORDING_ENTRY) });
     } catch {
-      // A recorder that throws loses its entry, not the session.
+      // An oversized entry or a failing recorder leaves the session open.
     }
   }
 

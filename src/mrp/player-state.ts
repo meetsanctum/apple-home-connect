@@ -268,6 +268,6 @@ export class PlayerState {
         }
       }
     }
-    return this.activeClient === bundle && (client.active ?? DEFAULT_PLAYER) === identifier;
+    return active;
   }
 }

@@ -49,6 +49,10 @@ if (args.command && !args.yes) {
 }
 
 const keys = JSON.parse(readFileSync(args.keys, 'utf8'));
+if (!keys?.airplay && !(keys?.companion && args['companion-port'])) {
+  console.error('Provide AirPlay keys or Companion keys with --companion-port.');
+  process.exit(2);
+}
 const started = Date.now();
 const log = (...parts) => console.log(`+${((Date.now() - started) / 1000).toFixed(1)}s`, ...parts);
 const { recorder, entries } = createRecording();

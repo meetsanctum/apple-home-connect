@@ -35,6 +35,26 @@ export function readTlv(body: Buffer, step: string): TlvData {
 
 const errorOf = (tlv: TlvData): number | undefined => tlv[TlvTag.Error]?.[0];
 
+interface SetupChallenge {
+  salt: Buffer;
+  serverPublicKey: Buffer;
+}
+
+/** Read the SRP challenge before asking the caller for the pairing code. */
+export function readSetupChallenge(body: Buffer): SetupChallenge {
+  const m2 = readTlv(body, 'Pair-setup M2');
+  const error = errorOf(m2);
+  if (error !== undefined) {
+    throw new NotAllowed(error === TlvError.MaxPeers
+      ? 'The box has no room for another pairing'
+      : error === TlvError.Busy ? 'The box is pairing with someone else' : `The box refused to pair (error ${error})`);
+  }
+  const salt = m2[TlvTag.Salt];
+  const serverPublicKey = m2[TlvTag.PublicKey];
+  if (!salt?.length || !serverPublicKey?.length) throw new ProtocolError('Pair-setup M2 has no salt or public key');
+  return { salt, serverPublicKey };
+}
+
 /** Split HAP's sealed data into ciphertext and its 16-byte tag. */
 export function opened(key: Buffer, nonceLabel: string, sealed: Buffer, step: string): Buffer {
   if (sealed.length < 16) throw new ProtocolError(`${step}'s sealed data is too short`);
@@ -77,19 +97,9 @@ export class SetupExchange {
 
   /**
    * M3 from the code and the box's M2: SRP's public key and proof.
-   * @throws NotAllowed where the box refuses to pair at all, ProtocolError where M2 is malformed
+   * @throws ProtocolError where M2 holds an unusable SRP value
    */
-  m3(code: string, m2Body: Buffer): Buffer {
-    const m2 = readTlv(m2Body, 'Pair-setup M2');
-    const error = errorOf(m2);
-    if (error !== undefined) {
-      throw new NotAllowed(error === TlvError.MaxPeers
-        ? 'The box has no room for another pairing'
-        : error === TlvError.Busy ? 'The box is pairing with someone else' : `The box refused to pair (error ${error})`);
-    }
-    const salt = m2[TlvTag.Salt];
-    const serverPublicKey = m2[TlvTag.PublicKey];
-    if (!salt || !serverPublicKey) throw new ProtocolError('Pair-setup M2 has no salt or public key');
+  m3(code: string, { salt, serverPublicKey }: SetupChallenge): Buffer {
     try {
       this.srp.init(salt, code);
       this.srp.setServerPublicKey(serverPublicKey);

@@ -12,7 +12,7 @@ import { MRPMessage } from './mrp/messages.js';
 import { fromJson, type Recorded } from './record.js';
 import { Closed, Refused, Unreachable } from './errors.js';
 import type { CompanionChannel, CompanionEvent } from './companion/connection.js';
-import type { OpackDict } from './companion/opack.js';
+import type { OpackDict, OpackValue } from './companion/opack.js';
 import type { ProtocolMessage } from './mrp/types.js';
 import type { Playing, Power, VolumeSteps } from './types.js';
 
@@ -59,11 +59,11 @@ export class ReplayCompanion extends EventEmitter implements CompanionChannel {
   }
 
   /** The next recorded turn where the library sent `identifier`, and what came back. */
-  private take(identifier: string): unknown[] | undefined {
+  private take(identifier: string): ReturnType<typeof turns>[number] | undefined {
     for (let at = this.next; at < this.turns.length; at++) {
       if ((this.turns[at]!.sent as OpackDict).get('_i') === identifier) {
         this.next = at + 1;
-        return this.turns[at]!.answers;
+        return this.turns[at];
       }
     }
     return undefined;
@@ -71,28 +71,50 @@ export class ReplayCompanion extends EventEmitter implements CompanionChannel {
 
   sendRequest(identifier: string, _content: OpackDict): Promise<OpackDict> {
     if (this.closed) return Promise.reject(new Closed('Replay closed'));
-    const answers = this.take(identifier);
-    if (!answers) return Promise.reject(new Unreachable(`The recording has no ${identifier}`));
-    let reply: OpackDict | undefined;
-    for (const answer of answers as OpackDict[]) {
-      if (answer.get('_t') === 3 && !reply) reply = answer;
-      else this.deliver(answer);
+    const turn = this.take(identifier);
+    if (!turn) return Promise.reject(new Unreachable(`The recording has no ${identifier}`));
+    const id = (turn.sent as OpackDict).get('_x');
+    let reply = this.deliverAnswers(turn.answers, id);
+    if (identifier === 'FetchAttentionState') {
+      // A command can be sent while the power check is still waiting for its reply.
+      while (!reply && this.next < this.turns.length) {
+        const later = this.turns[this.next]!;
+        if ((later.sent as OpackDict).get('_i') === 'FetchAttentionState') break;
+        this.next++;
+        reply = this.deliverAnswers(later.answers, id);
+      }
     }
     if (!reply) return Promise.reject(new Unreachable(`The recording has no answer to ${identifier}`));
     if (reply.has('_em')) return Promise.reject(new Refused(`The box refused ${identifier}: ${String(reply.get('_em'))}`));
     return Promise.resolve(reply);
   }
 
-  /** Everything the box sent after the library's last request. */
-  finish(): void {
-    for (; this.next < this.turns.length; this.next++) {
-      for (const answer of this.turns[this.next]!.answers as OpackDict[]) this.deliver(answer);
+  /** Replay later power checks and events in the order they were recorded. */
+  async finish(poll: () => Promise<void>): Promise<void> {
+    while (this.next < this.turns.length) {
+      const turn = this.turns[this.next]!;
+      const at = this.next;
+      if (!this.closed && (turn.sent as OpackDict).get('_i') === 'FetchAttentionState') {
+        await poll(); // The link's request consumes this turn.
+        if (this.next !== at) continue;
+      }
+      this.next++;
+      for (const answer of turn.answers as OpackDict[]) this.deliver(answer);
     }
   }
 
   sendMessage(identifier: string): void {
-    const answers = this.take(identifier) ?? [];
+    const answers = this.take(identifier)?.answers ?? [];
     for (const answer of answers as OpackDict[]) this.deliver(answer);
+  }
+
+  private deliverAnswers(answers: unknown[], id: OpackValue | undefined): OpackDict | undefined {
+    let reply: OpackDict | undefined;
+    for (const answer of answers as OpackDict[]) {
+      if (answer.get('_t') === 3 && answer.get('_x') === id && !reply) reply = answer;
+      else this.deliver(answer);
+    }
+    return reply;
   }
 
   private deliver(message: OpackDict): void {
@@ -109,12 +131,19 @@ export class ReplayCompanion extends EventEmitter implements CompanionChannel {
 /** The box's side of a recorded MRP session. */
 export class ReplayMrp extends EventEmitter implements MrpTransport {
   private readonly turns: ReturnType<typeof turns>;
+  private readonly artworkRequests = new Set<string>();
   private next = 1;
   private closed = false;
 
   constructor(entries: Recorded[]) {
     super();
     this.turns = turns(entries, 'mrp');
+    for (const turn of this.turns) {
+      const sent = turn.sent as ProtocolMessage | undefined;
+      if (sent?.identifier && sent['.playbackQueueRequestMessage']?.artworkWidth) {
+        this.artworkRequests.add(sent.identifier);
+      }
+    }
   }
 
   async send(data: Buffer): Promise<void> {
@@ -140,7 +169,12 @@ export class ReplayMrp extends EventEmitter implements MrpTransport {
   /** Everything the box sent after the library's last request. */
   finish(): void {
     for (; this.next < this.turns.length; this.next++) {
-      for (const answer of this.turns[this.next]!.answers) if (!this.closed) this.emit('message', MRPMessage.encode(answer as ProtocolMessage));
+      for (const answer of this.turns[this.next]!.answers as ProtocolMessage[]) {
+        if (this.closed) return;
+        // Live artwork requests consume their own replies without applying them as state.
+        if (answer.identifier && this.artworkRequests.has(answer.identifier)) continue;
+        this.emit('message', MRPMessage.encode(answer));
+      }
     }
   }
 
@@ -159,7 +193,7 @@ export async function replay(entries: Recorded[], info = { name: 'Box', model: '
     const link = new CompanionLink(channel, 60_000);
     channel.begin();
     await link.start({ clientId: 'client', clientDeviceId: '02:00:00:00:00:01', ...info });
-    channel.finish();
+    await channel.finish(() => link.ask());
     await settle();
     result.link = { power: link.power, volume: link.volume, controls: link.controls };
     link.close();

@@ -7,7 +7,7 @@ import { CompanionLink } from './companion/link.js';
 import { MrpSession } from './mrp/session.js';
 import { MrpPlayer } from './mrp/player.js';
 import { clientDeviceIdOf, credentialsOf, keysOf, type Keys } from './keys.js';
-import type { CompanionEndpoint, Endpoint, Link, LinkOptions, Options, Pairing, Player } from './types.js';
+import type { CompanionEndpoint, ConnectionOptions, Endpoint, Link, LinkOptions, Options, Pairing, Player } from './types.js';
 
 /** What a client calls itself to a box where the caller gives no name. */
 const DEFAULT_NAME = 'Apple Home Connect';
@@ -24,7 +24,7 @@ function checkEndpoint(endpoint: Endpoint): void {
  * The keys it leaves open the player.
  * @throws NotAllowed where the box's AirPlay access setting allows no pairing from here, Refused, Unreachable
  */
-export async function pairAirPlay(airplay: Endpoint, options: Options = {}): Promise<Pairing> {
+export async function pairAirPlay(airplay: Endpoint, options: Options = {}): Promise<Pairing<'airplay'>> {
   checkEndpoint(airplay);
   const setup = new AirPlayPairSetup(airplay.address, airplay.port, options);
   try {
@@ -34,7 +34,7 @@ export async function pairAirPlay(airplay: Endpoint, options: Options = {}): Pro
     throw error;
   }
   return {
-    finish: async code => keysOf(await setup.finish(code)),
+    finish: async code => keysOf(await setup.finish(code), 'airplay'),
     close: () => setup.destroy(),
   };
 }
@@ -42,9 +42,9 @@ export async function pairAirPlay(airplay: Endpoint, options: Options = {}): Pro
 /**
  * Ask a box to show a code for Companion pairing, on its Companion service; the code finishes
  * it. The keys it leaves open a link. A tvOS box lists the pairing under `name`.
- * @throws Unreachable, Refused or ProtocolError
+ * @throws NotAllowed, Unreachable or ProtocolError
  */
-export async function pairCompanion(companion: Endpoint, options: Options & { name?: string } = {}): Promise<Pairing> {
+export async function pairCompanion(companion: Endpoint, options: Options & { name?: string } = {}): Promise<Pairing<'companion'>> {
   checkEndpoint(companion);
   const setup = new CompanionPairSetup(companion.address, companion.port, { name: options.name ?? DEFAULT_NAME, logger: options.logger });
   try {
@@ -54,7 +54,7 @@ export async function pairCompanion(companion: Endpoint, options: Options & { na
     throw error;
   }
   return {
-    finish: async code => keysOf(await setup.finish(code)),
+    finish: async code => keysOf(await setup.finish(code), 'companion'),
     close: () => setup.destroy(),
   };
 }
@@ -62,11 +62,11 @@ export async function pairCompanion(companion: Endpoint, options: Options & { na
 /**
  * Open a Companion link with keys from `pairCompanion`: the box's power, volume steps and media
  * controls, and its buttons.
- * @throws PairingLost where the box no longer knows the keys, Refused, Unreachable or ProtocolError
+ * @throws PairingLost if the box's signature fails, Refused, Unreachable or ProtocolError
  */
-export async function connectCompanion(companion: CompanionEndpoint, keys: Keys, options: LinkOptions = {}): Promise<Link> {
+export async function connectCompanion(companion: CompanionEndpoint, keys: Keys<'companion'>, options: LinkOptions = {}): Promise<Link> {
   checkEndpoint(companion);
-  const credentials = credentialsOf(keys);
+  const credentials = credentialsOf(keys, 'companion');
   const checkEveryMs = options.checkEveryMs ?? CHECK_EVERY_MS;
   if (!(Number.isInteger(checkEveryMs) && checkEveryMs >= 1000)) throw new RangeError('checkEveryMs is a whole number of milliseconds, 1000 or more');
   const connection = new CompanionConnection(companion.address, companion.port, credentials, options);
@@ -88,11 +88,11 @@ export async function connectCompanion(companion: CompanionEndpoint, keys: Keys,
 
 /**
  * Open a box's player, MRP over AirPlay, with keys from `pairAirPlay`: what plays, and playback.
- * @throws PairingLost, Sleeping where the box went to sleep as it opened, Unreachable or ProtocolError
+ * @throws PairingLost, Refused, Sleeping where the box went to sleep as it opened, Unreachable or ProtocolError
  */
-export async function connectPlayer(airplay: Endpoint, keys: Keys, options: Options & { name?: string } = {}): Promise<Player> {
+export async function connectPlayer(airplay: Endpoint, keys: Keys<'airplay'>, options: ConnectionOptions & { name?: string } = {}): Promise<Player> {
   checkEndpoint(airplay);
-  const credentials = credentialsOf(keys);
+  const credentials = credentialsOf(keys, 'airplay');
   const name = options.name ?? DEFAULT_NAME;
   const transport = new AirPlaySession(airplay.address, airplay.port, credentials, { name, logger: options.logger });
   const session = new MrpSession(transport, { clientId: credentials.clientId, name, logger: options.logger, recorder: options.recorder });
