@@ -1,10 +1,9 @@
 /**
  * Cryptographic primitives shared by the AirPlay, pairing, and Companion layers:
- * HKDF-SHA512 key derivation and ChaCha20-Poly1305 AEAD, using Node's native cipher
- * when available and falling back to @noble/ciphers otherwise.
+ * HKDF-SHA512 key derivation and ChaCha20-Poly1305 AEAD from node:crypto.
  */
 
-import { hkdf, createCipheriv, createDecipheriv, randomBytes, getCiphers, createPublicKey, createPrivateKey, type KeyObject } from 'node:crypto';
+import { hkdf, createCipheriv, createDecipheriv, randomBytes, createPublicKey, createPrivateKey, type KeyObject } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const hkdfAsync = promisify(hkdf);
@@ -29,16 +28,6 @@ export function ed25519PublicKeyFromRaw(raw: Buffer): KeyObject {
 export function ed25519PrivateKeyFromSeed(seed: Buffer): KeyObject {
   const der = Buffer.concat([ED25519_PKCS8_PREFIX, seed]);
   try { return createPrivateKey({ key: der, format: 'der', type: 'pkcs8' }); } finally { der.fill(0); }
-}
-
-/** Whether this Node/OpenSSL build exposes `chacha20-poly1305` natively. */
-const hasNativeChacha = getCiphers().includes('chacha20-poly1305');
-
-/** Pure-JS ChaCha20-Poly1305, loaded (via top-level await) only when the native cipher is missing. */
-let nobleChacha: typeof import('@noble/ciphers/chacha').chacha20poly1305 | undefined;
-if (!hasNativeChacha) {
-  const mod = await import('@noble/ciphers/chacha');
-  nobleChacha = mod.chacha20poly1305;
 }
 
 /**
@@ -71,20 +60,10 @@ export function encryptChaCha20(
   plaintext: Buffer,
   aad: Buffer,
 ): { ciphertext: Buffer; tag: Buffer } {
-  if (hasNativeChacha) {
-    const cipher = createCipheriv('chacha20-poly1305' as any, key, nonce, { authTagLength: 16 } as any);
-    cipher.setAAD(aad, { plaintextLength: plaintext.length });
-    const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-    const tag = cipher.getAuthTag();
-    return { ciphertext, tag };
-  }
-
-  const aead = nobleChacha!(key, nonce, aad);
-  const sealed = aead.encrypt(plaintext);
-  // noble returns ciphertext || tag (16 bytes)
-  const ciphertext = Buffer.from(sealed.subarray(0, sealed.length - 16));
-  const tag = Buffer.from(sealed.subarray(sealed.length - 16));
-  return { ciphertext, tag };
+  const cipher = createCipheriv('chacha20-poly1305', key, nonce, { authTagLength: 16 });
+  cipher.setAAD(aad, { plaintextLength: plaintext.length });
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  return { ciphertext, tag: cipher.getAuthTag() };
 }
 
 /**
@@ -98,18 +77,10 @@ export function decryptChaCha20(
   tag: Buffer,
   aad: Buffer,
 ): Buffer {
-  if (hasNativeChacha) {
-    const decipher = createDecipheriv('chacha20-poly1305' as any, key, nonce, { authTagLength: 16 } as any);
-    decipher.setAAD(aad, { plaintextLength: ciphertext.length });
-    decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-  }
-
-  // noble expects ciphertext || tag
-  const sealed = Buffer.concat([ciphertext, tag]);
-  const aead = nobleChacha!(key, nonce, aad);
-  const plaintext = aead.decrypt(sealed);
-  return Buffer.from(plaintext);
+  const decipher = createDecipheriv('chacha20-poly1305', key, nonce, { authTagLength: 16 });
+  decipher.setAAD(aad, { plaintextLength: ciphertext.length });
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
 }
 
 /**

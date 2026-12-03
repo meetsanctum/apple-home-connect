@@ -3,7 +3,9 @@
  * as its `nowPlaying` event (and by DmapClient from DMAP play status).
  */
 
-import type { RepeatState, ShuffleState } from './appletv.js';
+/** MRP CommandOptions repeat and shuffle modes. */
+type RepeatState = 1 | 2 | 3;
+type ShuffleState = 1 | 2 | 3;
 
 /** A protobuf integer is public only when its decoded representation preserves its value. */
 function identifier(value: unknown): string | undefined {

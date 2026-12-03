@@ -218,7 +218,7 @@ export class AirPlayConnection extends MRPConnection {
   }
 
   /** Write a progress line to stderr. */
-  protected log(msg: string): void {
+  protected override log(msg: string): void {
     console.error(`[AirPlay] ${msg}`);
   }
 
