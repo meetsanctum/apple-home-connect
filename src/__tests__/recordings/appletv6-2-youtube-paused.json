@@ -1,0 +1,1093 @@
+{
+  "box": {
+    "model": "AppleTV6,2",
+    "version": "23L781"
+  },
+  "entries": [
+    {
+      "channel": "companion",
+      "direction": "out",
+      "at": 0,
+      "message": {
+        "$map": [
+          [
+            "_t",
+            2
+          ],
+          [
+            "_c",
+            {
+              "$map": [
+                [
+                  "_bf",
+                  0
+                ],
+                [
+                  "_cf",
+                  512
+                ],
+                [
+                  "_clFl",
+                  128
+                ],
+                [
+                  "_i",
+                  "i-1"
+                ],
+                [
+                  "_idsID",
+                  "idsID-2"
+                ],
+                [
+                  "_pubID",
+                  "pubID-3"
+                ],
+                [
+                  "_sf",
+                  256
+                ],
+                [
+                  "_sv",
+                  "170.18"
+                ],
+                [
+                  "model",
+                  "AppleTV6,2"
+                ],
+                [
+                  "name",
+                  "name-4"
+                ]
+              ]
+            }
+          ],
+          [
+            "_i",
+            "_systemInfo"
+          ],
+          [
+            "_x",
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "channel": "companion",
+      "direction": "in",
+      "at": 9,
+      "message": {
+        "$map": [
+          [
+            "_c",
+            {
+              "$map": [
+                [
+                  "_pubID",
+                  "pubID-5"
+                ],
+                [
+                  "_mRtID",
+                  "mRtID-6"
+                ],
+                [
+                  "_sv",
+                  "715.2"
+                ],
+                [
+                  "_bf",
+                  1920
+                ],
+                [
+                  "_mrID",
+                  "mrID-7"
+                ],
+                [
+                  "_lP",
+                  49153
+                ],
+                [
+                  "_spID",
+                  "spID-8"
+                ],
+                [
+                  "_i",
+                  "i-9"
+                ],
+                [
+                  "_clFl",
+                  128
+                ],
+                [
+                  "_stA",
+                  [
+                    "stA-10",
+                    "stA-11",
+                    "stA-12",
+                    "stA-13",
+                    "stA-14",
+                    "stA-15",
+                    "stA-16",
+                    "stA-17",
+                    "stA-18",
+                    "stA-19",
+                    "stA-20",
+                    "stA-21",
+                    "stA-22",
+                    "stA-23",
+                    "stA-24",
+                    "stA-25",
+                    "stA-26",
+                    "stA-16",
+                    "stA-27",
+                    "stA-28"
+                  ]
+                ],
+                [
+                  "_siriInfo",
+                  {
+                    "$map": [
+                      [
+                        "collectorElectionVersion",
+                        0
+                      ],
+                      [
+                        "peerData",
+                        {
+                          "$map": [
+                            [
+                              "myriadTrialTreatment",
+                              ""
+                            ],
+                            [
+                              "productType",
+                              "productType-29"
+                            ],
+                            [
+                              "buildVersion",
+                              "buildVersion-30"
+                            ],
+                            [
+                              "isLocationSharingDevice",
+                              false
+                            ],
+                            [
+                              "aceVersion",
+                              "aceVersion-31"
+                            ],
+                            [
+                              "userInterfaceIdiom",
+                              "userInterfaceIdiom-32"
+                            ],
+                            [
+                              "isSiriCloudSyncEnabled",
+                              true
+                            ],
+                            [
+                              "userAssignedDeviceName",
+                              "userAssignedDeviceName-33"
+                            ]
+                          ]
+                        }
+                      ],
+                      [
+                        "audio-session-coordination.system-info",
+                        {
+                          "$map": [
+                            [
+                              "isSupportedAndEnabled",
+                              false
+                            ],
+                            [
+                              "mediaRemoteGroupIdentifier",
+                              "mediaRemoteGroupIdentifier-34"
+                            ],
+                            [
+                              "mediaRemoteRouteIdentifier",
+                              "mRtID-6"
+                            ]
+                          ]
+                        }
+                      ],
+                      [
+                        "deviceCapabilitiesV2",
+                        [
+                          {
+                            "$bytes": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+                          },
+                          {
+                            "$bytes": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+                          },
+                          {
+                            "$bytes": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+                          },
+                          {
+                            "$bytes": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                          },
+                          {
+                            "$bytes": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+                          }
+                        ]
+                      ]
+                    ]
+                  }
+                ],
+                [
+                  "_idsID",
+                  "idsID-35"
+                ],
+                [
+                  "_osV",
+                  "osV-36"
+                ],
+                [
+                  "_dC",
+                  "dC-37"
+                ],
+                [
+                  "_cf",
+                  512
+                ],
+                [
+                  "_sf",
+                  65536
+                ],
+                [
+                  "model",
+                  "AppleTV6,2"
+                ],
+                [
+                  "name",
+                  "userAssignedDeviceName-33"
+                ]
+              ]
+            }
+          ],
+          [
+            "_t",
+            3
+          ],
+          [
+            "_x",
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "channel": "companion",
+      "direction": "out",
+      "at": 10,
+      "message": {
+        "$map": [
+          [
+            "_t",
+            1
+          ],
+          [
+            "_c",
+            {
+              "$map": [
+                [
+                  "_regEvents",
+                  [
+                    "regEvents-38"
+                  ]
+                ]
+              ]
+            }
+          ],
+          [
+            "_i",
+            "_interest"
+          ],
+          [
+            "_x",
+            2
+          ]
+        ]
+      }
+    },
+    {
+      "channel": "companion",
+      "direction": "out",
+      "at": 10,
+      "message": {
+        "$map": [
+          [
+            "_t",
+            2
+          ],
+          [
+            "_c",
+            {
+              "$map": [
+                [
+                  "ProtocolVersionKey",
+                  "ProtocolVersionKey-39"
+                ]
+              ]
+            }
+          ],
+          [
+            "_i",
+            "TVRCSessionStart"
+          ],
+          [
+            "_x",
+            3
+          ]
+        ]
+      }
+    },
+    {
+      "channel": "companion",
+      "direction": "in",
+      "at": 17,
+      "message": {
+        "$map": [
+          [
+            "_i",
+            "_iMC"
+          ],
+          [
+            "_x",
+            2489122681
+          ],
+          [
+            "_c",
+            {
+              "$map": [
+                [
+                  "_mcF",
+                  1549
+                ]
+              ]
+            }
+          ],
+          [
+            "_t",
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "channel": "companion",
+      "direction": "in",
+      "at": 17,
+      "message": {
+        "$map": [
+          [
+            "_x",
+            3
+          ],
+          [
+            "_rT",
+            1
+          ],
+          [
+            "_c",
+            {
+              "$map": [
+                [
+                  "ProtocolVersionKey",
+                  "ProtocolVersionKey-39"
+                ]
+              ]
+            }
+          ],
+          [
+            "_t",
+            3
+          ]
+        ]
+      }
+    },
+    {
+      "channel": "companion",
+      "direction": "out",
+      "at": 17,
+      "message": {
+        "$map": [
+          [
+            "_t",
+            1
+          ],
+          [
+            "_c",
+            {
+              "$map": [
+                [
+                  "_regEvents",
+                  [
+                    "regEvents-40",
+                    "regEvents-41"
+                  ]
+                ]
+              ]
+            }
+          ],
+          [
+            "_i",
+            "_interest"
+          ],
+          [
+            "_x",
+            4
+          ]
+        ]
+      }
+    },
+    {
+      "channel": "companion",
+      "direction": "out",
+      "at": 18,
+      "message": {
+        "$map": [
+          [
+            "_t",
+            2
+          ],
+          [
+            "_c",
+            {
+              "$map": []
+            }
+          ],
+          [
+            "_i",
+            "FetchAttentionState"
+          ],
+          [
+            "_x",
+            5
+          ]
+        ]
+      }
+    },
+    {
+      "channel": "companion",
+      "direction": "in",
+      "at": 26,
+      "message": {
+        "$map": [
+          [
+            "_x",
+            5
+          ],
+          [
+            "_rT",
+            0
+          ],
+          [
+            "_c",
+            {
+              "$map": [
+                [
+                  "state",
+                  2
+                ]
+              ]
+            }
+          ],
+          [
+            "_t",
+            3
+          ]
+        ]
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 0,
+      "message": {
+        "type": 15,
+        "identifier": "identifier-42",
+        ".deviceInfoMessage": {
+          "uniqueIdentifier": "uniqueIdentifier-43",
+          "name": "name-44",
+          "localizedModelName": "iPhone",
+          "systemBuildVersion": "17B111",
+          "applicationBundleIdentifier": "com.apple.TVRemote",
+          "applicationBundleVersion": "344.28",
+          "protocolVersion": 1,
+          "lastSupportedMessageType": 108,
+          "supportsSystemPairing": true,
+          "allowsPairing": true,
+          "systemMediaApplication": "com.apple.TVMusic",
+          "supportsACL": true,
+          "supportsSharedQueue": true,
+          "supportsExtendedMotion": true,
+          "sharedQueueVersion": 2
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 11,
+      "message": {
+        "type": 15,
+        "identifier": "identifier-42",
+        ".deviceInfoMessage": {
+          "uniqueIdentifier": "mrID-7",
+          "name": "userAssignedDeviceName-33",
+          "localizedModelName": "Apple TV",
+          "systemBuildVersion": "23L781",
+          "applicationBundleIdentifier": "com.apple.mediaremoted",
+          "protocolVersion": 1,
+          "lastSupportedMessageType": 139,
+          "supportsSystemPairing": true,
+          "allowsPairing": true,
+          "systemMediaApplication": "com.apple.TVMusic",
+          "supportsACL": true,
+          "supportsSharedQueue": true,
+          "supportsExtendedMotion": true,
+          "sharedQueueVersion": 3,
+          "deviceUID": "mRtID-6",
+          "managedConfigDeviceID": "managedConfigDeviceID-45",
+          "deviceClass": 4,
+          "logicalDeviceCount": 1,
+          "isProxyGroupPlayer": false,
+          "groupUID": "mediaRemoteGroupIdentifier-34",
+          "isGroupLeader": true,
+          "isAirplayActive": false,
+          "systemPodcastApplication": "systemPodcastApplication-46",
+          "enderDefaultGroupUID": "mediaRemoteGroupIdentifier-34",
+          "airplayReceivers": [
+            "airplayReceivers-47"
+          ],
+          "supportsOutputContextSync": true
+        },
+        "uniqueIdentifier": "uniqueIdentifier-48"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 12,
+      "message": {
+        "type": 38,
+        "identifier": "identifier-49",
+        ".setConnectionStateMessage": {
+          "state": 2
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 12,
+      "message": {
+        "type": 16,
+        "identifier": "identifier-50",
+        ".clientUpdatesConfigMessage": {
+          "artworkUpdates": true,
+          "nowPlayingUpdates": true,
+          "volumeUpdates": true,
+          "keyboardUpdates": true
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 12,
+      "message": {
+        "type": 24,
+        "identifier": "identifier-51"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 13,
+      "message": {
+        "type": 62,
+        "identifier": "identifier-52"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 14,
+      "message": {
+        "type": 32,
+        "identifier": "identifier-53",
+        ".playbackQueueRequestMessage": {
+          "location": 0,
+          "length": 1,
+          "includeMetadata": true,
+          "artworkWidth": 0,
+          "artworkHeight": 0,
+          "includeLyrics": false,
+          "includeInfo": false,
+          "includeLanguageOptions": false
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 24,
+      "message": {
+        "type": 23,
+        "identifier": "identifier-51",
+        "uniqueIdentifier": "uniqueIdentifier-54"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 32,
+      "message": {
+        "type": 65,
+        "uniqueIdentifier": "uniqueIdentifier-55"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 35,
+      "message": {
+        "type": 72,
+        ".setDefaultSupportedCommandsMessage": {
+          "supportedCommands": {
+            "supportedCommands": [
+              {},
+              {},
+              {
+                "enabled": true
+              },
+              {
+                "command": 48,
+                "enabled": true,
+                "supportedPlaybackQueueTypes": [
+                  7,
+                  3,
+                  6,
+                  2,
+                  5,
+                  1,
+                  8
+                ],
+                "supportedCustomQueueIdentifiers": [
+                  "supportedCustomQueueIdentifiers-56",
+                  "supportedCustomQueueIdentifiers-57",
+                  "supportedCustomQueueIdentifiers-58",
+                  "supportedCustomQueueIdentifiers-59"
+                ]
+              },
+              {
+                "command": 1,
+                "enabled": true
+              }
+            ]
+          },
+          "playerPath": {
+            "client": {
+              "bundleIdentifier": "com.apple.TVMusic"
+            }
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-60"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 35,
+      "message": {
+        "type": 72,
+        ".setDefaultSupportedCommandsMessage": {
+          "supportedCommands": {
+            "supportedCommands": [
+              {
+                "enabled": true
+              },
+              {
+                "command": 48,
+                "enabled": true,
+                "supportedPlaybackQueueTypes": [
+                  3,
+                  6,
+                  2,
+                  5,
+                  1
+                ]
+              },
+              {
+                "command": 1,
+                "enabled": true
+              }
+            ]
+          },
+          "playerPath": {
+            "client": {
+              "bundleIdentifier": "com.apple.podcasts"
+            }
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-61"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 35,
+      "message": {
+        "type": 105,
+        "uniqueIdentifier": "uniqueIdentifier-62"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 35,
+      "message": {
+        "type": 46,
+        ".setNowPlayingClientMessage": {
+          "client": {
+            "processIdentifier": 392,
+            "bundleIdentifier": "com.google.ios.youtube"
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-63"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 36,
+      "message": {
+        "type": 55,
+        ".updateClientMessage": {
+          "client": {
+            "processIdentifier": 392,
+            "bundleIdentifier": "com.google.ios.youtube",
+            "processUserIdentifier": 501,
+            "displayName": "YouTube"
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-64"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 41,
+      "message": {
+        "type": 4,
+        ".setStateMessage": {
+          "supportedCommands": {
+            "supportedCommands": [
+              {
+                "command": 45,
+                "enabled": true,
+                "canScrub": 0
+              },
+              {
+                "command": 19,
+                "enabled": true,
+                "preferredIntervals": [
+                  10
+                ]
+              },
+              {
+                "command": 18,
+                "enabled": true,
+                "preferredIntervals": [
+                  10
+                ]
+              },
+              {
+                "command": 6,
+                "enabled": true
+              },
+              {
+                "command": 5,
+                "enabled": true
+              },
+              {
+                "command": 2
+              },
+              {
+                "command": 1,
+                "enabled": true
+              }
+            ]
+          },
+          "playbackQueue": {
+            "location": 0,
+            "contentItems": [
+              {
+                "identifier": "identifier-65",
+                "metadata": {
+                  "title": "title-66",
+                  "albumName": "",
+                  "trackArtistName": "trackArtistName-67",
+                  "duration": 4295.041015,
+                  "artworkAvailable": false,
+                  "elapsedTime": 646.48767,
+                  "playbackRate": 0,
+                  "nowPlayingInfoData": {
+                    "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
+                  },
+                  "elapsedTimeTimestamp": 817994562.122189
+                }
+              }
+            ]
+          },
+          "displayName": "YouTube",
+          "playbackState": 2,
+          "playbackQueueCapabilities": {},
+          "playerPath": {
+            "origin": {
+              "displayName": "Apple TV",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 392,
+              "bundleIdentifier": "com.google.ios.youtube"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "Default Player"
+            }
+          },
+          "playbackStateTimestamp": 817994562.162019
+        },
+        "uniqueIdentifier": "uniqueIdentifier-68"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 42,
+      "message": {
+        "type": 104,
+        "uniqueIdentifier": "uniqueIdentifier-69"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 42,
+      "message": {
+        "type": 55,
+        ".updateClientMessage": {
+          "client": {
+            "processIdentifier": 176,
+            "bundleIdentifier": "com.apple.TVAirPlay",
+            "processUserIdentifier": 501,
+            "displayName": "AirPlay"
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-70"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 42,
+      "message": {
+        "type": 4,
+        ".setStateMessage": {
+          "supportedCommands": {
+            "supportedCommands": [
+              {
+                "command": 1,
+                "enabled": true
+              },
+              {
+                "command": 2,
+                "enabled": true
+              },
+              {
+                "command": 3,
+                "enabled": true
+              },
+              {
+                "command": 4,
+                "enabled": true
+              },
+              {
+                "command": 5,
+                "enabled": true
+              },
+              {
+                "command": 6,
+                "enabled": true
+              },
+              {
+                "command": 9,
+                "enabled": true
+              },
+              {
+                "command": 10,
+                "enabled": true
+              },
+              {
+                "command": 11,
+                "enabled": true
+              },
+              {
+                "command": 12,
+                "enabled": true
+              },
+              {
+                "command": 8,
+                "enabled": true
+              },
+              {
+                "command": 7,
+                "enabled": true
+              },
+              {
+                "command": 45,
+                "enabled": true
+              }
+            ]
+          },
+          "displayName": "AirPlay",
+          "playbackState": 2,
+          "playbackQueueCapabilities": {},
+          "playerPath": {
+            "origin": {
+              "displayName": "Apple TV",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 176,
+              "bundleIdentifier": "com.apple.TVAirPlay"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "Default Player"
+            }
+          },
+          "playbackStateTimestamp": 817215097.533733
+        },
+        "uniqueIdentifier": "uniqueIdentifier-71"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 42,
+      "message": {
+        "type": 104,
+        "uniqueIdentifier": "uniqueIdentifier-72"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 42,
+      "message": {
+        "type": 0,
+        "identifier": "identifier-50",
+        "uniqueIdentifier": "uniqueIdentifier-73"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 60,
+      "message": {
+        "type": 63,
+        "identifier": "identifier-52",
+        "uniqueIdentifier": "uniqueIdentifier-74"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 67,
+      "message": {
+        "type": 4,
+        "identifier": "identifier-53",
+        ".setStateMessage": {
+          "playbackQueue": {
+            "location": 0,
+            "contentItems": [
+              {
+                "identifier": "identifier-65",
+                "metadata": {
+                  "title": "title-66",
+                  "albumName": "",
+                  "trackArtistName": "trackArtistName-67",
+                  "duration": 4295.041015,
+                  "artworkAvailable": false,
+                  "elapsedTime": 646.48767,
+                  "playbackRate": 0,
+                  "nowPlayingInfoData": {
+                    "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
+                  },
+                  "elapsedTimeTimestamp": 817994562.122189
+                }
+              }
+            ],
+            "requestId": "requestId-75"
+          },
+          "playbackQueueCapabilities": {},
+          "playerPath": {
+            "origin": {
+              "displayName": "Apple TV",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 392,
+              "bundleIdentifier": "com.google.ios.youtube"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "Default Player"
+            }
+          },
+          "request": {
+            "location": 0,
+            "length": 1,
+            "includeMetadata": true,
+            "artworkWidth": 0,
+            "artworkHeight": 0,
+            "includeLyrics": false,
+            "includeInfo": false,
+            "includeLanguageOptions": false,
+            "returnContentItemAssetsInUserCompletion": true
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-76"
+      }
+    }
+  ],
+  "expected": {
+    "link": {
+      "power": "on",
+      "volume": "unavailable",
+      "controls": 1549
+    },
+    "player": {
+      "power": "on",
+      "playing": {
+        "state": "paused",
+        "rate": 0,
+        "app": {
+          "id": "com.google.ios.youtube",
+          "name": "YouTube"
+        },
+        "title": "title-66",
+        "artist": "trackArtistName-67",
+        "album": "",
+        "series": "",
+        "duration": 4295.041015,
+        "position": 646.48767,
+        "positionAt": 1796301762122.189,
+        "artwork": false
+      },
+      "closed": null
+    }
+  }
+}

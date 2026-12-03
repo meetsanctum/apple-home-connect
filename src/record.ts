@@ -3,6 +3,8 @@
  * of a real box, scrubbed of names and ids, becomes a test that replays what the box said.
  */
 import { OpackFloat } from './companion/opack.js';
+import { DEFAULT_PLAYER } from './mrp/player-state.js';
+import { nowPlayingDataOf, packNowPlayingData } from './mrp/packed-info.js';
 
 /** The connections a recording covers. */
 export type Channel = 'companion' | 'mrp';
@@ -73,24 +75,38 @@ const keptStrings = new Set([
   'parentApplicationBundleIdentifier', 'protocolVersion', 'model', 'sourceVersion', 'osBuildVersion',
 ]);
 
+/** Values kept wherever they appear: protocol constants that a box sends in place of an id. */
+const keptValues = new Set([DEFAULT_PLAYER]);
+
 /** Bytes kept from the start: enough to tell a picture's type. */
 const pictureFields = new Set(['artworkData']);
 
 /**
  * A recording with every name, id, title and key replaced. Each distinct string becomes the
  * same placeholder wherever it appears, so what was equal stays equal; bytes keep their length
- * but not their contents, except a picture's first bytes, which say its type.
+ * but not their contents, except a picture's first bytes, which say its type, and an item's
+ * packed info, which keeps its season and episode.
  */
 export function scrub(entries: readonly Recorded[]): Recorded[] {
   const placeholders = new Map<string, string>();
   const placeholder = (key: string, text: string): string => {
     if (text === '') return text;
+    // A 64-bit number arrives as a string of digits and must stay one: a timestamp as it is,
+    // anything else (a store's or a library's id) as another number.
+    const digits = /^-?\d+$/.test(text);
+    if (digits && key === 'timestamp') return text;
     let found = placeholders.get(text);
-    if (!found) placeholders.set(text, found = `${key.replace(/^[._]+/, '') || 'value'}-${placeholders.size + 1}`);
+    if (!found) placeholders.set(text, found = digits ? String(placeholders.size + 1) : `${key.replace(/^[._]+/, '') || 'value'}-${placeholders.size + 1}`);
     return found;
   };
   const bytes = (key: string, base64: string): Json => {
     const data = Buffer.from(base64, 'base64');
+    if (key === 'nowPlayingInfoData') {
+      // What the library reads of it, its numbers kept and its title replaced, rewritten.
+      const { episodeTitle, ...numbers } = nowPlayingDataOf(data);
+      const title = episodeTitle === undefined ? {} : { episodeTitle: placeholder('episodeTitle', episodeTitle) };
+      return { $bytes: packNowPlayingData({ ...numbers, ...title }).toString('base64') };
+    }
     const kept = pictureFields.has(key) ? Math.min(data.length, 16) : 0;
     const out = Buffer.alloc(data.length);
     data.copy(out, 0, 0, kept);
@@ -99,7 +115,7 @@ export function scrub(entries: readonly Recorded[]): Recorded[] {
   // A Companion message's `_i` names the request; deeper down, `_i` is a client's id.
   const kept = (key: string, depth: number) => key === '_i' ? depth === 1 : keptStrings.has(key);
   const visit = (key: string, value: Json, depth: number): Json => {
-    if (typeof value === 'string') return kept(key, depth) ? value : placeholder(key, value);
+    if (typeof value === 'string') return kept(key, depth) || keptValues.has(value) ? value : placeholder(key, value);
     if (value === null || typeof value !== 'object') return value;
     if (Array.isArray(value)) return value.map(each => visit(key, each, depth + 1));
     if ('$bytes' in value && typeof value.$bytes === 'string') return bytes(key, value.$bytes);

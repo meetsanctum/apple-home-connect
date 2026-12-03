@@ -340,3 +340,84 @@ export function nowPlayingDataOf(bytes: Uint8Array): NowPlayingData {
     throw error;
   }
 }
+
+type PlainValue = string | number | Uid | PlainValue[] | Map<string, PlainValue>;
+
+/** A binary property list of plain values, version 00, for fewer than 256 objects. */
+function writePlist(root: PlainValue): Buffer {
+  const objects: Buffer[] = [];
+  const head = (type: number, count: number) =>
+    count < 15
+      ? Buffer.from([(type << 4) | count])
+      : Buffer.from([(type << 4) | 0x0f, 0x11, count >> 8, count & 0xff]);
+  const add = (value: PlainValue): number => {
+    const index = objects.length;
+    objects.push(Buffer.alloc(0));
+    if (typeof value === "string") {
+      const ascii = /^[\x00-\x7f]*$/.test(value);
+      const text = ascii
+        ? Buffer.from(value, "latin1")
+        : Buffer.from(value, "utf16le").swap16();
+      objects[index] = Buffer.concat([
+        head(ascii ? 0x5 : 0x6, ascii ? text.length : text.length / 2),
+        text,
+      ]);
+    } else if (typeof value === "number") {
+      const out = Buffer.alloc(9);
+      out[0] = 0x13;
+      out.writeBigInt64BE(BigInt(value), 1);
+      objects[index] = out;
+    } else if (value instanceof Uid) {
+      objects[index] = Buffer.from([0x80, value.index]);
+    } else if (Array.isArray(value)) {
+      const refs = value.map(add);
+      objects[index] = Buffer.concat([head(0xa, refs.length), Buffer.from(refs)]);
+    } else {
+      const keys = [...value.keys()].map(add);
+      const values = [...value.values()].map(add);
+      objects[index] = Buffer.concat([
+        head(0xd, keys.length),
+        Buffer.from(keys),
+        Buffer.from(values),
+      ]);
+    }
+    return index;
+  };
+  add(root);
+  if (objects.length >= 256) throw new RangeError("Too many objects");
+  const header = Buffer.from("bplist00", "latin1");
+  const offsets: number[] = [];
+  let at = header.length;
+  for (const each of objects) {
+    offsets.push(at);
+    at += each.length;
+  }
+  const table = Buffer.alloc(objects.length * 4);
+  offsets.forEach((offset, i) => table.writeUInt32BE(offset, i * 4));
+  const trailer = Buffer.alloc(32);
+  trailer[6] = 4;
+  trailer[7] = 1;
+  trailer.writeBigUInt64BE(BigInt(objects.length), 8);
+  trailer.writeBigUInt64BE(0n, 16);
+  trailer.writeBigUInt64BE(BigInt(at), 24);
+  return Buffer.concat([header, ...objects, table, trailer]);
+}
+
+/**
+ * Packed info that says only `data`, as a keyed archive the reader takes:
+ * what a scrubbed recording keeps of the box's own.
+ */
+export function packNowPlayingData(data: NowPlayingData): Buffer {
+  const details = new Map<string, PlainValue>();
+  if (data.season !== undefined) details.set(seasonId, String(data.season));
+  if (data.episode !== undefined) details.set(episodeId, String(data.episode));
+  if (data.episodeTitle !== undefined) details.set(episodeTitleId, data.episodeTitle);
+  return writePlist(
+    new Map<string, PlainValue>([
+      ["$archiver", "NSKeyedArchiver"],
+      ["$version", 100000],
+      ["$top", new Map([["root", new Uid(1)]])],
+      ["$objects", ["$null", details]],
+    ]),
+  );
+}

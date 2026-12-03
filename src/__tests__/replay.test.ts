@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { connectCompanion, connectPlayer, pairAirPlay, pairCompanion } from '../index.js';
 import { createRecording, scrub } from '../record.js';
+import { nowPlayingDataOf, packNowPlayingData } from '../mrp/packed-info.js';
 import { replay, type RecordingFile } from '../replay.js';
 import { MessageType } from '../mrp/messages.js';
 import { FakeAirPlay, FakeCompanion, FakeHap } from './fake-box.js';
@@ -50,6 +51,8 @@ it('replays a scrubbed recording of the fake box to the same result', async () =
   const scrubbed = scrub(entries);
   expect(JSON.stringify(scrubbed)).not.toContain('A Secret Title');
   expect(JSON.stringify(scrubbed)).not.toContain(linkKeys.clientId);
+  // A box names its default player, not a person's: a replay needs it to find the player.
+  expect(JSON.stringify(scrubbed)).toContain('MediaRemote-DefaultPlayer');
   const replayed = await replay(scrubbed);
   expect(replayed.link).toEqual(live.link);
   expect(replayed.player?.closed).toBeNull();
@@ -66,4 +69,22 @@ describe.skipIf(files.length === 0)('recordings of real boxes', () => {
       expect(await replay(file.entries, { name: 'Box', model: file.box.model })).toEqual(file.expected);
     });
   }
+});
+
+it('scrubs 64-bit numbers into numbers, keeping timestamps', () => {
+  const [entry] = scrub([{ at: 0, channel: 'mrp', direction: 'in', message: { type: 4, timestamp: '817994562122', '.setStateMessage': { playbackQueue: { contentItems: [{ metadata: { iTunesStoreIdentifier: '1440857781', title: 'A Secret Title' } }] } } } }]);
+  const message = entry!.message as { timestamp: string; '.setStateMessage': { playbackQueue: { contentItems: { metadata: { iTunesStoreIdentifier: string; title: string } }[] } } };
+  expect(message.timestamp).toBe('817994562122');
+  const { metadata } = message['.setStateMessage'].playbackQueue.contentItems[0]!;
+  expect(metadata.iTunesStoreIdentifier).toMatch(/^\d+$/);
+  expect(metadata.iTunesStoreIdentifier).not.toBe('1440857781');
+  expect(metadata.title).toMatch(/^title-\d+$/);
+});
+
+it('scrubs an item\'s packed info down to its season, episode and a placeholder title', () => {
+  const packed = packNowPlayingData({ season: 2, episode: 7, episodeTitle: 'A Secret Episode' }).toString('base64');
+  const [entry] = scrub([{ at: 0, channel: 'mrp', direction: 'in', message: { nowPlayingInfoData: { $bytes: packed } } }]);
+  const scrubbed = Buffer.from((entry!.message as { nowPlayingInfoData: { $bytes: string } }).nowPlayingInfoData.$bytes, 'base64');
+  expect(scrubbed.toString('latin1')).not.toContain('Secret');
+  expect(nowPlayingDataOf(scrubbed)).toEqual({ season: 2, episode: 7, episodeTitle: expect.stringMatching(/^episodeTitle-\d+$/) });
 });

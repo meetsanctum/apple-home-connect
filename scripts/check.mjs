@@ -116,7 +116,7 @@ if (watch > 0 && (link || player)) {
 }
 
 if (link) live.link = { power: link.power, volume: link.volume, controls: link.controls };
-if (player) live.player = { power: player.power, state: player.playing.state };
+if (player) live.player = { power: player.power, playing: player.playing };
 link?.close();
 player?.close();
 
@@ -125,12 +125,14 @@ if (args.record) {
   const version = entries.find(entry => entry.channel === 'mrp' && entry.direction === 'in' && JSON.stringify(entry.message).includes('systemBuildVersion'));
   const build = version ? /"systemBuildVersion":"([^"]+)"/.exec(JSON.stringify(version.message))?.[1] : undefined;
   const expected = await replay(scrubbed, { name: 'Box', model: args.model });
-  // A replay must agree with the live session on everything the scrub keeps.
-  const agrees = JSON.stringify(expected.link ?? null) === JSON.stringify(live.link ?? null) &&
-    (expected.player?.power ?? null) === (live.player?.power ?? null) &&
-    (expected.player?.playing.state ?? null) === (live.player?.state ?? null);
+  // A replay must agree with the live session on everything the scrub keeps: strings become
+  // placeholders, but stay empty where they were empty, and everything else is as it was.
+  const words = new Set(['power', 'volume', 'state', 'kind', 'id']);
+  const shape = value => JSON.parse(JSON.stringify(value ?? null, (key, each) => typeof each === 'string' && each !== '' && !words.has(key) ? 'text' : each));
+  const replayed = { link: expected.link, player: expected.player && { power: expected.player.power, playing: expected.player.playing } };
+  const agrees = JSON.stringify(shape(replayed)) === JSON.stringify(shape(live));
   if (agrees) pass('Replay of the recording');
-  else fail('Replay of the recording', new Error(`live ${JSON.stringify(live)}, replayed ${JSON.stringify(expected)}`));
+  else fail('Replay of the recording', new Error(`live ${JSON.stringify(shape(live))}, replayed ${JSON.stringify(shape(replayed))}`));
   writeFileSync(args.record, `${JSON.stringify({ box: { model: args.model, version: build ?? 'unknown' }, entries: scrubbed, expected }, null, 2)}\n`);
   log('wrote', args.record, `${scrubbed.length} messages`);
 }

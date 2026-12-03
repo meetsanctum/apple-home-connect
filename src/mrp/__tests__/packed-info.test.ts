@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { nowPlayingDataOf } from "../packed-info.js";
+import { nowPlayingDataOf, packNowPlayingData } from "../packed-info.js";
 import {
   episodeTitle,
   numbersInAList,
@@ -130,4 +130,14 @@ describe("an item's packed now-playing info", () => {
       }
     }
   });
+});
+
+it("packs what it reads, and reads it back", () => {
+  for (const data of [
+    { season: 3, episode: 12, episodeTitle: "Zwölf Uhr" },
+    { episode: 1 },
+    {},
+  ]) {
+    expect(nowPlayingDataOf(packNowPlayingData(data))).toEqual(data);
+  }
 });
