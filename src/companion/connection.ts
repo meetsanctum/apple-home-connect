@@ -87,7 +87,7 @@ export class CompanionConnection extends EventEmitter implements CompanionChanne
 
   /**
    * Open the connection and run pair-verify; resolves once messages are encrypted.
-   * @throws PairingLost where the box's signature fails, Refused, Unreachable, ProtocolError or Closed
+   * @throws PairingLost where the box doesn't know these keys, Refused, Unreachable, ProtocolError or Closed
    */
   async connect(): Promise<void> {
     if (this.connecting || this.socket) throw new Error('Companion already connected');

@@ -154,10 +154,10 @@ describe('connectCompanion', () => {
     await expect(link.sleep()).rejects.toThrow(Refused);
   });
 
-  it('reports an unverified refusal where the box forgot the keys', async () => {
+  it('says the pairing is lost where the box forgot the keys', async () => {
     const { box, keys } = await pairedCompanion();
     box.hap.forget();
-    await expect(connectCompanion(endpoint(box), keys)).rejects.toThrow(Refused);
+    await expect(connectCompanion(endpoint(box), keys)).rejects.toThrow(PairingLost);
   });
 
   it('says the pairing is lost where another box answers at the address', async () => {
@@ -309,10 +309,10 @@ describe('connectPlayer', () => {
     await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(Sleeping);
   });
 
-  it('reports an unverified refusal where the box forgot the keys', async () => {
+  it('says the pairing is lost where the box forgot the keys', async () => {
     const { box, keys } = await pairedAirPlay();
     box.hap.forget();
-    await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(Refused);
+    await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(PairingLost);
   });
 
   it('refuses a data port outside the box range', async () => {

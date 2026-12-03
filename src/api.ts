@@ -62,7 +62,7 @@ export async function pairCompanion(companion: Endpoint, options: Options & { na
 /**
  * Open a Companion link with keys from `pairCompanion`: the box's power, volume steps and media
  * controls, and its buttons.
- * @throws PairingLost if the box's signature fails, Refused, Unreachable or ProtocolError
+ * @throws PairingLost where the box no longer knows the keys, Refused, Unreachable or ProtocolError
  */
 export async function connectCompanion(companion: CompanionEndpoint, keys: Keys<'companion'>, options: LinkOptions = {}): Promise<Link> {
   checkEndpoint(companion);

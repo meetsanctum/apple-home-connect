@@ -69,13 +69,12 @@ const picture = await player.picture(600);
 ## Errors
 
 Device and connection errors extend `AppleHomeError`. They include `WrongCode`,
-`CodeExpired`, `NotAllowed`, `PairingLost` (the device's signature doesn't
-match the saved pairing key), `Unreachable`, `Sleeping`, `Refused`,
-`ProtocolError` and `Closed`. Invalid arguments can throw `TypeError` or
-`RangeError`.
+`CodeExpired`, `NotAllowed`, `PairingLost` (the TV no longer knows the keys:
+pair again), `Unreachable`, `Sleeping`, `Refused`, `ProtocolError` and
+`Closed`. Invalid arguments throw `TypeError` or `RangeError`.
 
-A pairing verification refusal can arrive before the device proves its
-identity. Keep the saved keys until you confirm the TV has lost the pairing.
+A TV says it doesn't know the keys before it proves who it is, so keep the
+saved keys until a new pairing replaces them.
 
 ## Logging and recording
 

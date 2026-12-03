@@ -23,7 +23,10 @@ export class NotAllowed extends AppleHomeError {
   override name = 'NotAllowed';
 }
 
-/** The device's signature does not match the saved pairing key. */
+/**
+ * The box no longer knows these keys, as it says, or its signature doesn't match the key it
+ * paired with: it was reset, the pairing was removed on it, or another box answers. Pair again.
+ */
 export class PairingLost extends AppleHomeError {
   override name = 'PairingLost';
 }
