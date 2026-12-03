@@ -69,6 +69,8 @@ export class NowPlayingInfo {
   readonly episodeNumber?: number;
   /** MRP queue content identifier; empty when unknown. */
   readonly contentIdentifier: string;
+  /** Whether the item is a live stream, such as a radio station, where the box says. */
+  readonly isAlwaysLive?: boolean;
   /** Whether the queue item says it has a picture, and the picture's id. */
   readonly artworkAvailable?: boolean;
   readonly artworkIdentifier?: string;
@@ -130,6 +132,7 @@ export class NowPlayingInfo {
     this.episodeNumber = typeof nowPlayingPayload.episodeNumber === 'number' && Number.isFinite(nowPlayingPayload.episodeNumber)
       ? nowPlayingPayload.episodeNumber : undefined;
     this.contentIdentifier = (nowPlayingPayload.contentIdentifier as string) ?? '';
+    this.isAlwaysLive = typeof nowPlayingPayload.isAlwaysLive === 'boolean' ? nowPlayingPayload.isAlwaysLive : undefined;
     this.artworkAvailable = typeof nowPlayingPayload.artworkAvailable === 'boolean' ? nowPlayingPayload.artworkAvailable : undefined;
     this.artworkIdentifier = typeof nowPlayingPayload.artworkIdentifier === 'string' ? nowPlayingPayload.artworkIdentifier : undefined;
     this.nowPlayingInfoData = nowPlayingPayload.nowPlayingInfoData instanceof Uint8Array ? nowPlayingPayload.nowPlayingInfoData : undefined;

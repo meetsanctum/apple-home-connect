@@ -1,12 +1,14 @@
 # apple-home-connect
 
-Pair with and control Apple TVs from Node.js, on the local network:
+Pair with and control Apple TVs and HomePods from Node.js, on the local network:
 
 - **Pairing** with the code on the TV's screen, over AirPlay and over Companion.
 - **A Companion link**: whether the TV is on, whether it takes volume up and
   down, its media controls, and its wake, sleep and volume buttons.
 - **A player**, MRP over AirPlay: what plays, in which app, how far along, its
-  picture, and play, pause, stop, next, previous and seek.
+  picture, its volume where the box knows one, and play, pause, stop, next,
+  previous, seek and volume.
+- **A HomePod's player**, which needs no code or keys.
 
 It needs Node.js 24 or later and has three dependencies. It finds no boxes
 itself: give it the address and port each service announces over Bonjour
@@ -66,6 +68,27 @@ if (player.can('pause') === 'yes') await player.send('pause');
 const picture = await player.picture(600);
 ```
 
+## A HomePod's player
+
+A HomePod has no screen for a code and keeps no pairing. `connectHomePod` pairs
+afresh on every connection, with no code and nothing to keep, as the Home app's
+speaker access allows; a HomePod whose setting doesn't let this client in throws
+`NotAllowed`. Its player is the same as a TV's, and says its volume.
+
+```ts
+import { connectHomePod } from '@meetsanctum/apple-home-connect';
+
+const speaker = await connectHomePod({ address: '192.168.1.30', port: 7000 });
+console.log(speaker.playing.title, speaker.playing.live, speaker.volume);
+await speaker.setVolume(30);
+```
+
+`volume` is from 0 to 100, or null where the box knows no level: an Apple TV
+whose sound goes to a TV over HDMI passes volume up and down on and never learns
+how loud it is. `setVolume` throws `Refused` there. `playing.live` says the item
+is a live stream, such as a radio station; its position then counts the stream
+from when it started, across its songs.
+
 ## Errors
 
 Device and connection errors extend `AppleHomeError`. They include `WrongCode`,
@@ -102,16 +125,17 @@ library holds what it takes before then to a few kilobytes, and after it still
 limits frames, messages, nesting and how many players and queue items it keeps.
 The limits are in [`src/limits.ts`](src/limits.ts).
 
-## Checking against a real TV
+## Checking against a real box
 
 ```sh
 pnpm build
 node scripts/check.mjs --keys box.json --address 192.168.1.20 --companion-port 49153 --record recording.json
+node scripts/check.mjs --homepod --address 192.168.1.30 --record recording.json
 ```
 
-It opens a link and a player, says what each reports, watches for changes and
-closes, changing nothing on the TV. A command such as `--command pause` needs
-`--yes` too. `--record` writes the session, scrubbed, with what the library
+It opens a link and a player, or a HomePod's player, says what each reports,
+watches for changes and closes, changing nothing on the box. A command such as
+`--command pause`, or `--command volume --level 30`, needs `--yes` too. `--record` writes the session, scrubbed, with what the library
 made of it; recordings in `src/__tests__/recordings` are replayed by the tests.
 
 ## Credits

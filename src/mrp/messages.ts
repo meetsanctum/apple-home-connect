@@ -195,6 +195,20 @@ export const MRPMessage = {
     });
   },
 
+  /** Ask for an output's volume, from 0 to 1; the reply is a GetVolumeResult. */
+  getVolume(outputDeviceUID: string): Buffer {
+    return encodeMessage(MessageType.GetVolume, {
+      key: '.getVolumeMessage', typeName: 'GetVolumeMessage', fields: { outputDeviceUID },
+    });
+  },
+
+  /** Set an output's volume, from 0 to 1; the box says so with a VolumeDidChange. */
+  setVolume(outputDeviceUID: string, volume: number): Buffer {
+    return encodeMessage(MessageType.SetVolume, {
+      key: '.setVolumeMessage', typeName: 'SetVolumeMessage', fields: { outputDeviceUID, volume },
+    });
+  },
+
   /**
    * A ProtocolMessage as a plain object, extensions under '.fooMessage' keys. Only fields on the
    * wire are set, so `'field' in message` means the box sent it. Enums stay numbers, 64-bit

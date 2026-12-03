@@ -27,7 +27,7 @@ export interface RecordingFile {
 
 export interface ReplayResult {
   link?: { power: Power; volume: VolumeSteps; controls: number | null };
-  player?: { power: Power; playing: Playing; closed: string | null };
+  player?: { power: Power; playing: Playing; volume?: number | null; closed: string | null };
 }
 
 /** The recorded messages of one channel, split where the library spoke. */
@@ -132,6 +132,8 @@ export class ReplayCompanion extends EventEmitter implements CompanionChannel {
 export class ReplayMrp extends EventEmitter implements MrpTransport {
   private readonly turns: ReturnType<typeof turns>;
   private readonly artworkRequests = new Set<string>();
+  /** Each recorded request's identifier, as the replayed request carries it. */
+  private readonly identifiers = new Map<string, string>();
   private next = 1;
   private closed = false;
 
@@ -153,13 +155,15 @@ export class ReplayMrp extends EventEmitter implements MrpTransport {
       const recorded = this.turns[at]!.sent as ProtocolMessage;
       if (recorded.type !== sent.type) continue;
       this.next = at + 1;
+      if (recorded.identifier !== undefined && sent.identifier !== undefined) this.identifiers.set(recorded.identifier, sent.identifier);
       const answers = this.turns[at]!.answers as ProtocolMessage[];
-      // Answers come after the write completes, as they would from the box.
+      // Answers come after the write completes, as they would from the box. A reply can come
+      // after a later request, so each carries its own request's replayed identifier.
       queueMicrotask(() => {
         for (const answer of answers) {
           if (this.closed) return;
-          const reply = answer.identifier !== undefined && answer.identifier === recorded.identifier ? { ...answer, identifier: sent.identifier } : answer;
-          this.emit('message', MRPMessage.encode(reply));
+          const identifier = answer.identifier === undefined ? undefined : this.identifiers.get(answer.identifier);
+          this.emit('message', MRPMessage.encode(identifier === undefined ? answer : { ...answer, identifier }));
         }
       });
       return;
@@ -220,7 +224,7 @@ export async function replay(entries: Recorded[], info = { name: 'Box', model: '
     await settle();
     transport.finish();
     await settle();
-    result.player = { power: player.power, playing: player.playing, closed };
+    result.player = { power: player.power, playing: player.playing, volume: player.volume, closed };
     player.close();
   }
   return result;

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0
+
+HomePods.
+
+- `connectHomePod` opens a HomePod's player with no code or keys: a transient
+  pair-setup on every connection (the fixed code 3939, `X-Apple-HKP: 4`), whose
+  SRP key takes pair-verify's place for every key after it. A HomePod whose
+  speaker access doesn't let this client in throws `NotAllowed`.
+- A player says its volume, from 0 to 100, where the box knows one, as a
+  HomePod does, and `setVolume` sets it. An Apple TV whose sound goes to a TV
+  over HDMI says none, and `setVolume` throws `Refused` there.
+- `playing.live` says an item is a live stream, such as a radio station, whose
+  position counts the stream rather than the song.
+- `check` opens a HomePod with `--homepod` and sets a level with
+  `--command volume --level <0–100> --yes`; it fails where a recording's replay
+  doesn't open.
+- A replayed reply that comes after a later request goes to its own request.
+- Recordings of a HomePod mini, a HomePod mini (2nd generation) and a HomePod
+  (2nd generation).
+
 ## 0.1.2
 
 - The TV app is playing where it reports Paused at a rate above 0. It does so

@@ -1,0 +1,404 @@
+{
+  "box": {
+    "model": "AudioAccessory11,1",
+    "version": "24J7357"
+  },
+  "entries": [
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 0,
+      "message": {
+        "type": 15,
+        "identifier": "identifier-1",
+        ".deviceInfoMessage": {
+          "uniqueIdentifier": "uniqueIdentifier-2",
+          "name": "name-3",
+          "localizedModelName": "iPhone",
+          "systemBuildVersion": "17B111",
+          "applicationBundleIdentifier": "com.apple.TVRemote",
+          "applicationBundleVersion": "344.28",
+          "protocolVersion": 1,
+          "lastSupportedMessageType": 108,
+          "supportsSystemPairing": true,
+          "allowsPairing": true,
+          "systemMediaApplication": "com.apple.TVMusic",
+          "supportsACL": true,
+          "supportsSharedQueue": true,
+          "supportsExtendedMotion": true,
+          "sharedQueueVersion": 2
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 23,
+      "message": {
+        "type": 15,
+        "identifier": "identifier-1",
+        ".deviceInfoMessage": {
+          "uniqueIdentifier": "uniqueIdentifier-4",
+          "name": "name-5",
+          "localizedModelName": "HomePod",
+          "systemBuildVersion": "24J7357",
+          "applicationBundleIdentifier": "com.apple.mediaremoted",
+          "protocolVersion": 1,
+          "lastSupportedMessageType": 139,
+          "supportsSystemPairing": true,
+          "allowsPairing": true,
+          "systemMediaApplication": "com.apple.Music",
+          "supportsACL": true,
+          "supportsSharedQueue": true,
+          "sharedQueueVersion": 3,
+          "deviceUID": "uniqueIdentifier-4",
+          "managedConfigDeviceID": "managedConfigDeviceID-6",
+          "deviceClass": 7,
+          "logicalDeviceCount": 1,
+          "isProxyGroupPlayer": false,
+          "groupUID": "groupUID-7",
+          "isGroupLeader": true,
+          "isAirplayActive": false,
+          "systemPodcastApplication": "systemPodcastApplication-8",
+          "enderDefaultGroupUID": "enderDefaultGroupUID-9",
+          "airplayReceivers": [
+            "airplayReceivers-10"
+          ],
+          "supportsOutputContextSync": true
+        },
+        "uniqueIdentifier": "uniqueIdentifier-11"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 24,
+      "message": {
+        "type": 38,
+        "identifier": "identifier-12",
+        ".setConnectionStateMessage": {
+          "state": 2
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 25,
+      "message": {
+        "type": 16,
+        "identifier": "identifier-13",
+        ".clientUpdatesConfigMessage": {
+          "artworkUpdates": true,
+          "nowPlayingUpdates": true,
+          "volumeUpdates": true,
+          "keyboardUpdates": true
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 26,
+      "message": {
+        "type": 24,
+        "identifier": "identifier-14"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 26,
+      "message": {
+        "type": 62,
+        "identifier": "identifier-15"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 28,
+      "message": {
+        "type": 32,
+        "identifier": "identifier-16",
+        ".playbackQueueRequestMessage": {
+          "location": 0,
+          "length": 1,
+          "includeMetadata": true,
+          "artworkWidth": 0,
+          "artworkHeight": 0,
+          "includeLyrics": false,
+          "includeInfo": false,
+          "includeLanguageOptions": false
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 46,
+      "message": {
+        "type": 23,
+        "identifier": "identifier-14",
+        "uniqueIdentifier": "uniqueIdentifier-17"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 53,
+      "message": {
+        "type": 63,
+        "identifier": "identifier-15",
+        ".getVolumeControlCapabilitiesResultMessage": {
+          "capabilities": {
+            "volumeControlAvailable": true,
+            "volumeCapabilities": 2
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-18"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 53,
+      "message": {
+        "type": 49,
+        "identifier": "identifier-19",
+        ".getVolumeMessage": {
+          "outputDeviceUID": "uniqueIdentifier-4"
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 194,
+      "message": {
+        "type": 17,
+        ".volumeControlAvailabilityMessage": {
+          "volumeControlAvailable": true,
+          "volumeCapabilities": 2
+        },
+        "uniqueIdentifier": "uniqueIdentifier-20"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 195,
+      "message": {
+        "type": 65,
+        "uniqueIdentifier": "uniqueIdentifier-21"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 199,
+      "message": {
+        "type": 72,
+        ".setDefaultSupportedCommandsMessage": {
+          "supportedCommands": {
+            "supportedCommands": [
+              {},
+              {
+                "enabled": true
+              },
+              {
+                "command": 48,
+                "enabled": true,
+                "supportedPlaybackQueueTypes": [
+                  7,
+                  3,
+                  6,
+                  2,
+                  5,
+                  1,
+                  8
+                ],
+                "supportedCustomQueueIdentifiers": [
+                  "supportedCustomQueueIdentifiers-22",
+                  "supportedCustomQueueIdentifiers-23",
+                  "supportedCustomQueueIdentifiers-24",
+                  "supportedCustomQueueIdentifiers-25"
+                ]
+              },
+              {
+                "command": 1,
+                "enabled": true
+              }
+            ]
+          },
+          "playerPath": {
+            "client": {
+              "bundleIdentifier": "com.apple.Music"
+            }
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-26"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 200,
+      "message": {
+        "type": 72,
+        ".setDefaultSupportedCommandsMessage": {
+          "supportedCommands": {
+            "supportedCommands": [
+              {
+                "enabled": true
+              },
+              {
+                "enabled": true
+              },
+              {
+                "command": 48,
+                "enabled": true,
+                "supportedPlaybackQueueTypes": [
+                  7,
+                  3,
+                  6,
+                  2,
+                  5,
+                  1,
+                  8
+                ]
+              },
+              {
+                "command": 1,
+                "enabled": true
+              }
+            ]
+          },
+          "playerPath": {
+            "client": {
+              "bundleIdentifier": "com.apple.podcasts"
+            }
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-27"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 200,
+      "message": {
+        "type": 105,
+        "uniqueIdentifier": "uniqueIdentifier-28"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 201,
+      "message": {
+        "type": 55,
+        ".updateClientMessage": {
+          "client": {
+            "processIdentifier": 81,
+            "bundleIdentifier": "com.apple.SoundBoard",
+            "processUserIdentifier": 501,
+            "displayName": "displayName-29"
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-30"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 203,
+      "message": {
+        "type": 4,
+        ".setStateMessage": {
+          "displayName": "displayName-29",
+          "playbackState": 0,
+          "playbackQueueCapabilities": {},
+          "playerPath": {
+            "origin": {
+              "displayName": "displayName-31",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 81,
+              "bundleIdentifier": "com.apple.SoundBoard"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "displayName-32"
+            }
+          },
+          "playbackStateTimestamp": 818033641.779064
+        },
+        "uniqueIdentifier": "uniqueIdentifier-33"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 204,
+      "message": {
+        "type": 104,
+        "uniqueIdentifier": "uniqueIdentifier-34"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 204,
+      "message": {
+        "type": 0,
+        "identifier": "identifier-13",
+        "uniqueIdentifier": "uniqueIdentifier-35"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 204,
+      "message": {
+        "type": 0,
+        "identifier": "identifier-16",
+        "errorCode": 35,
+        "errorDescription": "errorDescription-36",
+        "uniqueIdentifier": "uniqueIdentifier-37"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 235,
+      "message": {
+        "type": 50,
+        "identifier": "identifier-19",
+        ".getVolumeResultMessage": {
+          "volume": 0.47999998927116394
+        },
+        "uniqueIdentifier": "uniqueIdentifier-38"
+      }
+    }
+  ],
+  "expected": {
+    "player": {
+      "power": "on",
+      "playing": {
+        "state": "unknown",
+        "app": {
+          "id": "com.apple.SoundBoard",
+          "name": "displayName-29"
+        },
+        "title": "",
+        "artist": "",
+        "album": "",
+        "series": ""
+      },
+      "volume": 48,
+      "closed": null
+    }
+  }
+}

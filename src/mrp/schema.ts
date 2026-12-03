@@ -893,6 +893,51 @@ export const MRP_SCHEMA: Record<string, unknown> = {
         }
       }
     },
+    "getVolumeControlCapabilitiesResultMessage": {
+      "edition": "proto2",
+      "type": "GetVolumeControlCapabilitiesResultMessage",
+      "id": 67,
+      "extend": "ProtocolMessage"
+    },
+    "GetVolumeControlCapabilitiesResultMessage": {
+      "edition": "proto2",
+      "fields": {
+        "capabilities": {
+          "type": "VolumeControlAvailabilityMessage",
+          "id": 1
+        }
+      }
+    },
+    "getVolumeMessage": {
+      "edition": "proto2",
+      "type": "GetVolumeMessage",
+      "id": 53,
+      "extend": "ProtocolMessage"
+    },
+    "GetVolumeMessage": {
+      "edition": "proto2",
+      "fields": {
+        "outputDeviceUID": {
+          "type": "string",
+          "id": 1
+        }
+      }
+    },
+    "getVolumeResultMessage": {
+      "edition": "proto2",
+      "type": "GetVolumeResultMessage",
+      "id": 54,
+      "extend": "ProtocolMessage"
+    },
+    "GetVolumeResultMessage": {
+      "edition": "proto2",
+      "fields": {
+        "volume": {
+          "type": "float",
+          "id": 1
+        }
+      }
+    },
     "LanguageOption": {
       "edition": "proto2",
       "fields": {
@@ -1570,6 +1615,25 @@ export const MRP_SCHEMA: Record<string, unknown> = {
         }
       }
     },
+    "setVolumeMessage": {
+      "edition": "proto2",
+      "type": "SetVolumeMessage",
+      "id": 55,
+      "extend": "ProtocolMessage"
+    },
+    "SetVolumeMessage": {
+      "edition": "proto2",
+      "fields": {
+        "volume": {
+          "type": "float",
+          "id": 1
+        },
+        "outputDeviceUID": {
+          "type": "string",
+          "id": 2
+        }
+      }
+    },
     "SupportedCommands": {
       "edition": "proto2",
       "fields": {
@@ -1612,6 +1676,71 @@ export const MRP_SCHEMA: Record<string, unknown> = {
         "playerPath": {
           "type": "PlayerPath",
           "id": 2
+        }
+      }
+    },
+    "volumeControlAvailabilityMessage": {
+      "edition": "proto2",
+      "type": "VolumeControlAvailabilityMessage",
+      "id": 22,
+      "extend": "ProtocolMessage"
+    },
+    "VolumeControlAvailabilityMessage": {
+      "edition": "proto2",
+      "fields": {
+        "volumeControlAvailable": {
+          "type": "bool",
+          "id": 1
+        },
+        "volumeCapabilities": {
+          "type": "int32",
+          "id": 2
+        }
+      }
+    },
+    "volumeControlCapabilitiesDidChangeMessage": {
+      "edition": "proto2",
+      "type": "VolumeControlCapabilitiesDidChangeMessage",
+      "id": 68,
+      "extend": "ProtocolMessage"
+    },
+    "VolumeControlCapabilitiesDidChangeMessage": {
+      "edition": "proto2",
+      "fields": {
+        "capabilities": {
+          "type": "VolumeControlAvailabilityMessage",
+          "id": 1
+        },
+        "endpointUID": {
+          "type": "string",
+          "id": 3
+        },
+        "outputDeviceUID": {
+          "type": "string",
+          "id": 4
+        }
+      }
+    },
+    "volumeDidChangeMessage": {
+      "edition": "proto2",
+      "type": "VolumeDidChangeMessage",
+      "id": 56,
+      "extend": "ProtocolMessage"
+    },
+    "VolumeDidChangeMessage": {
+      "edition": "proto2",
+      "fields": {
+        "volume": {
+          "type": "float",
+          "id": 1
+        },
+        "endpointUID": {
+          "type": "string",
+          "id": 2
+        },
+        "outputDeviceUID": {
+          "type": "string",
+          "id": 3
         }
       }
     }

@@ -1,7 +1,8 @@
 /**
- * A fake Apple TV on localhost that speaks the box's side of every protocol the library uses:
- * HAP pair-setup and pair-verify, Companion's frames and OPACK, and AirPlay's control, event and
- * data channels with MRP inside. Tests drive the library against it end to end.
+ * A fake Apple TV or HomePod on localhost that speaks the box's side of every protocol the
+ * library uses: HAP pair-setup, transient pair-setup and pair-verify, Companion's frames and
+ * OPACK, and AirPlay's control, event and data channels with MRP inside. Tests drive the library
+ * against it end to end.
  */
 import { createServer, type Server, type Socket } from 'node:net';
 import { generateKeyPairSync, diffieHellman, randomBytes, sign, verify, type KeyObject } from 'node:crypto';
@@ -105,6 +106,47 @@ export class FakeHap {
       }
       throw new Error(`Unexpected pair-setup step ${step}`);
     };
+  }
+
+  /** What a transient pair-setup answers with instead of SRP's values, in M2 or M4, as a HomePod's speaker access refuses. */
+  transientError?: { step: 2 | 4; code: number };
+
+  /**
+   * One transient pair-setup, as a HomePod answers it: SRP with the fixed code 3939 and no keys
+   * exchanged; `secret` is SRP's K once M4's proof is sent.
+   */
+  transient(): { step: (body: Buffer) => Buffer; secret?: Buffer } {
+    let srp: SrpServer | undefined;
+    const state: { step: (body: Buffer) => Buffer; secret?: Buffer } = { step: () => Buffer.alloc(0) };
+    const refuse = (step: 2 | 4): Buffer | undefined => this.transientError?.step === step
+      ? tlvEncode({ [TlvTag.SeqNo]: Buffer.from([step]), [TlvTag.Error]: Buffer.from([this.transientError.code]) })
+      : undefined;
+    state.step = body => {
+      const tlv = tlvDecode(body);
+      const step = tlv[TlvTag.SeqNo]?.[0];
+      if (step === 1) {
+        if (tlv[TlvTag.Flags]?.[0] !== 0x10) throw new Error('A transient pair-setup M1 carries the transient flag');
+        const refused = refuse(2);
+        if (refused) return refused;
+        const salt = randomBytes(16);
+        srp = new SrpServer(SRP.params.hap, salt, Buffer.from('Pair-Setup'), Buffer.from('3939'), randomBytes(32));
+        return tlvEncode({ [TlvTag.SeqNo]: Buffer.from([2]), [TlvTag.Salt]: salt, [TlvTag.PublicKey]: srp.computeB() });
+      }
+      if (step === 3) {
+        const refused = refuse(4);
+        if (refused) return refused;
+        srp!.setA(tlv[TlvTag.PublicKey]!);
+        try {
+          srp!.checkM1(tlv[TlvTag.Proof]!);
+        } catch {
+          return tlvEncode({ [TlvTag.SeqNo]: Buffer.from([4]), [TlvTag.Error]: Buffer.from([2]) });
+        }
+        state.secret = Buffer.from(srp!.computeK());
+        return tlvEncode({ [TlvTag.SeqNo]: Buffer.from([4]), [TlvTag.Proof]: srp!.computeM2() });
+      }
+      throw new Error(`Unexpected transient pair-setup step ${step}`);
+    };
+    return state;
   }
 
   /** One pair-verify's state; `secret` is set once it succeeds. */
@@ -279,6 +321,18 @@ export class FakeAirPlay {
   port = 0;
   /** The status /pair-pin-start answers with. */
   pinStartStatus = 200;
+  /** The status a transient /pair-setup answers with, as a HomePod's speaker access may refuse. */
+  transientStatus = 200;
+  /** Each pairing request's path and its X-Apple-HKP header. */
+  readonly pairingRequests: { path: string; hkp?: string }[] = [];
+  /**
+   * The box's own volume, from 0 to 1, as a HomePod has one: its DeviceInfo then names its
+   * output, and it answers for that output's level and takes a new one. Undefined, as an Apple TV
+   * playing through a TV over HDMI, it says it takes no level.
+   */
+  volume?: number;
+  /** The output its DeviceInfo names, where it has a volume. */
+  readonly outputId = 'output-1';
   /** Ports the box names in SETUP, where a test wants others than its own. */
   eventPort?: number;
   dataPort?: number;
@@ -302,7 +356,25 @@ export class FakeAirPlay {
 
   constructor(hap = new FakeHap()) {
     this.hap = hap;
-    this.handlers.set(MessageType.DeviceInfo, () => [{ type: MessageType.DeviceInfo, '.deviceInfoMessage': { uniqueIdentifier: 'box', name: 'Box', logicalDeviceCount: 1 } }]);
+    this.handlers.set(MessageType.DeviceInfo, () => [{
+      type: MessageType.DeviceInfo,
+      '.deviceInfoMessage': { uniqueIdentifier: 'box', name: 'Box', logicalDeviceCount: 1, ...(this.volume === undefined ? {} : { deviceUID: this.outputId }) },
+    }]);
+    this.handlers.set(MessageType.GetVolumeControlCapabilities, () => [{
+      type: MessageType.GetVolumeControlCapabilitiesResult,
+      '.getVolumeControlCapabilitiesResultMessage': {
+        capabilities: this.volume === undefined ? { volumeControlAvailable: true, volumeCapabilities: 1 } : { volumeControlAvailable: true, volumeCapabilities: 2 },
+      },
+    }]);
+    this.handlers.set(MessageType.GetVolume, request => request['.getVolumeMessage']?.outputDeviceUID === this.outputId && this.volume !== undefined
+      ? [{ type: MessageType.GetVolumeResult, '.getVolumeResultMessage': { volume: this.volume } }]
+      : [{ type: MessageType.GetVolumeResult, '.getVolumeResultMessage': { volume: 0 } }]);
+    this.handlers.set(MessageType.SetVolume, request => {
+      const asked = request['.setVolumeMessage'];
+      if (this.volume === undefined || asked?.outputDeviceUID !== this.outputId || asked.volume === undefined) return [];
+      this.volume = asked.volume;
+      return [{ type: MessageType.VolumeDidChange, identifier: undefined, '.volumeDidChangeMessage': { volume: asked.volume, outputDeviceUID: this.outputId } }];
+    });
     this.handlers.set(MessageType.PlaybackQueueRequest, request => this.nowPlaying
       ? [{ type: MessageType.SetState, '.setStateMessage': this.withArtwork(request) }]
       : [{ errorCode: 35, errorDescription: 'Could not find the specified now playing client' }]);
@@ -353,7 +425,15 @@ export class FakeAirPlay {
     let buffer: Buffer = Buffer.alloc(0);
     let plain: Buffer = Buffer.alloc(0) as Buffer;
     let setup: ((body: Buffer) => Promise<Buffer>) | undefined;
+    let transient: ReturnType<FakeHap['transient']> | undefined;
     let verifying: ReturnType<FakeHap['verify']> | undefined;
+    let secret: Buffer | undefined;
+    const encryptWith = async (key: Buffer): Promise<void> => {
+      secret = key;
+      const output = await hkdfSha512(key, 'Control-Salt', 'Control-Read-Encryption-Key', 32);
+      const input = await hkdfSha512(key, 'Control-Salt', 'Control-Write-Encryption-Key', 32);
+      control = new HAPSession(output, input);
+    };
     let control: HAPSession | undefined;
     let queue: Promise<unknown> = Promise.resolve();
     socket.on('error', () => {});
@@ -380,27 +460,36 @@ export class FakeAirPlay {
             const bytes = Buffer.concat([Buffer.from(head), body]);
             socket.write(control ? control.encrypt(bytes) : bytes);
           };
+          if (!control && path?.startsWith('/pair-')) this.pairingRequests.push({ path, hkp: request.headers['x-apple-hkp'] });
           if (!control && path === '/pair-pin-start') { setup = this.hap.setup(); answer(this.pinStartStatus); continue; }
-          if (!control && path === '/pair-setup') { answer(200, await (setup ??= this.hap.setup())(request.body)); continue; }
+          if (!control && path === '/pair-setup') {
+            const tlv = tlvDecode(request.body);
+            // HAP's M1 with the transient flag starts a pairing that leaves no keys.
+            if (tlv[TlvTag.SeqNo]?.[0] === 1 && tlv[TlvTag.Flags]?.[0] === 0x10) transient = this.hap.transient();
+            if (transient) {
+              if (this.transientStatus !== 200) { answer(this.transientStatus); continue; }
+              answer(200, transient.step(request.body));
+              if (transient.secret) await encryptWith(transient.secret);
+              continue;
+            }
+            answer(200, await (setup ??= this.hap.setup())(request.body));
+            continue;
+          }
           if (!control && path === '/pair-verify') {
             const tlv = tlvDecode(request.body);
             if (tlv[TlvTag.SeqNo]?.[0] === 1) verifying = this.hap.verify();
             answer(200, await verifying!.step(request.body));
-            if (verifying!.secret) {
-              const output = await hkdfSha512(verifying!.secret, 'Control-Salt', 'Control-Read-Encryption-Key', 32);
-              const input = await hkdfSha512(verifying!.secret, 'Control-Salt', 'Control-Write-Encryption-Key', 32);
-              control = new HAPSession(output, input);
-            }
+            if (verifying!.secret) await encryptWith(verifying!.secret);
             continue;
           }
           if (control && method === 'SETUP') {
             const body = (parseBuffer(request.body) as Record<string, unknown>[])[0]!;
             const streams = body.streams as { seed: number }[] | undefined;
             if (streams) {
-              const port = await this.openData(verifying!.secret!, streams[0]!.seed);
+              const port = await this.openData(secret!, streams[0]!.seed);
               answer(200, bplistCreator({ streams: [{ type: 130, dataPort: this.dataPort ?? port }] }));
             } else {
-              const port = await this.openEvents(verifying!.secret!);
+              const port = await this.openEvents(secret!);
               answer(200, bplistCreator({ eventPort: this.eventPort ?? port }));
             }
             continue;

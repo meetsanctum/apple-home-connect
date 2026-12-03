@@ -203,6 +203,18 @@ export interface DeviceInfoMessage {
   supportsOutputContextSync?: boolean;
 }
 
+export interface GetVolumeControlCapabilitiesResultMessage {
+  capabilities?: VolumeControlAvailabilityMessage;
+}
+
+export interface GetVolumeMessage {
+  outputDeviceUID?: string;
+}
+
+export interface GetVolumeResultMessage {
+  volume?: number;
+}
+
 export interface LanguageOption {
   type?: number;
   languageTag?: string;
@@ -309,6 +321,9 @@ export interface ProtocolMessage {
   uniqueIdentifier?: string;
   '.clientUpdatesConfigMessage'?: ClientUpdatesConfigMessage;
   '.deviceInfoMessage'?: DeviceInfoMessage;
+  '.getVolumeControlCapabilitiesResultMessage'?: GetVolumeControlCapabilitiesResultMessage;
+  '.getVolumeMessage'?: GetVolumeMessage;
+  '.getVolumeResultMessage'?: GetVolumeResultMessage;
   '.playbackQueueRequestMessage'?: PlaybackQueueRequestMessage;
   '.removeClientMessage'?: RemoveClientMessage;
   '.removePlayerMessage'?: RemovePlayerMessage;
@@ -319,8 +334,12 @@ export interface ProtocolMessage {
   '.setNowPlayingClientMessage'?: SetNowPlayingClientMessage;
   '.setNowPlayingPlayerMessage'?: SetNowPlayingPlayerMessage;
   '.setStateMessage'?: SetStateMessage;
+  '.setVolumeMessage'?: SetVolumeMessage;
   '.updateClientMessage'?: UpdateClientMessage;
   '.updateContentItemMessage'?: UpdateContentItemMessage;
+  '.volumeControlAvailabilityMessage'?: VolumeControlAvailabilityMessage;
+  '.volumeControlCapabilitiesDidChangeMessage'?: VolumeControlCapabilitiesDidChangeMessage;
+  '.volumeDidChangeMessage'?: VolumeDidChangeMessage;
 }
 
 export interface RemoveClientMessage {
@@ -374,6 +393,11 @@ export interface SetStateMessage {
   playbackStateTimestamp?: number;
 }
 
+export interface SetVolumeMessage {
+  volume?: number;
+  outputDeviceUID?: string;
+}
+
 export interface SupportedCommands {
   supportedCommands?: CommandInfo[];
 }
@@ -385,4 +409,21 @@ export interface UpdateClientMessage {
 export interface UpdateContentItemMessage {
   contentItems?: ContentItem[];
   playerPath?: PlayerPath;
+}
+
+export interface VolumeControlAvailabilityMessage {
+  volumeControlAvailable?: boolean;
+  volumeCapabilities?: number;
+}
+
+export interface VolumeControlCapabilitiesDidChangeMessage {
+  capabilities?: VolumeControlAvailabilityMessage;
+  endpointUID?: string;
+  outputDeviceUID?: string;
+}
+
+export interface VolumeDidChangeMessage {
+  volume?: number;
+  endpointUID?: string;
+  outputDeviceUID?: string;
 }

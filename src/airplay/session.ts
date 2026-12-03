@@ -1,5 +1,6 @@
 /**
- * An AirPlay 2 remote-control session: pair-verify on the control socket, then encrypted RTSP to
+ * An AirPlay 2 remote-control session: pair-verify on the control socket with a pairing's keys,
+ * or a transient pair-setup where the box keeps no pairing, as a HomePod; then encrypted RTSP to
  * set up the event channel, RECORD, a feedback request every 2 s, and the data channel that
  * carries MRP. Loss of any of the three sockets ends the whole session.
  */
@@ -11,11 +12,12 @@ import { connectSocket, hostForURL } from '../net.js';
 import { HAPSession } from '../util/hap-session.js';
 import { hkdfSha512 } from '../util/crypto.js';
 import { VerifyExchange } from '../auth/verify.js';
+import { TransientExchange } from '../auth/transient.js';
 import { parseHTTPMessage, statusOf, type ParsedHTTP } from './http-message.js';
 import { EventChannel, EVENT_KEYS } from './event-channel.js';
 import { DataChannel, dataKeys } from './data-channel.js';
 import { MAX_PAIRING_MESSAGE, MAX_RTSP_BODY, isBoxPort } from '../limits.js';
-import { AppleHomeError, Closed, ProtocolError, Refused, Unreachable, fromSocketError } from '../errors.js';
+import { AppleHomeError, Closed, NotAllowed, ProtocolError, Refused, Unreachable, fromSocketError } from '../errors.js';
 import { loggerOf, type Logger } from '../logger.js';
 import type { HAPCredentials } from '../auth/types.js';
 import type { MrpTransport } from '../mrp/session.js';
@@ -29,6 +31,14 @@ const DATA_CHANNEL_TYPE_UUID = '1910A70F-DBC0-4242-AF95-115DB30604E1';
 /** How long the box has to answer a request on the control socket. */
 const REPLY_TIMEOUT_MS = 5000;
 const FEEDBACK_EVERY_MS = 2000;
+/** Statuses with which a HomePod's speaker access setting refuses a transient pairing. */
+const NOT_ALLOWED = new Set([401, 403, 470]);
+
+/**
+ * How a session proves itself: with a pairing's keys, or by a transient pair-setup, which a box
+ * that keeps no pairing takes on every connection.
+ */
+export type Access = HAPCredentials | 'transient';
 
 export interface AirPlaySessionOptions {
   /** What this client calls itself in SETUP. */
@@ -63,7 +73,7 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
   constructor(
     private readonly host: string,
     private readonly port: number,
-    private readonly credentials: HAPCredentials,
+    private readonly access: Access,
     private readonly options: AirPlaySessionOptions,
   ) {
     super();
@@ -72,7 +82,8 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
 
   /**
    * Set the session up as far as an open data channel; MRP's handshake comes after.
-   * @throws PairingLost, Refused, Unreachable, ProtocolError or Closed
+   * @throws PairingLost with keys the box doesn't know, NotAllowed where it refuses a transient
+   *   pairing, Refused, Unreachable, ProtocolError or Closed
    */
   async open(): Promise<void> {
     try {
@@ -84,8 +95,9 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
       socket.on('error', error => this.fail(fromSocketError(error)));
       socket.on('close', () => this.fail(new Unreachable('The box closed the AirPlay connection')));
 
-      await this.pairVerify();
-      this.log.debug('AirPlay pair-verify done');
+      const secret = this.access === 'transient' ? await this.pairTransient() : await this.pairVerify(this.access);
+      await this.encryptControl(secret);
+      this.log.debug(this.access === 'transient' ? 'AirPlay transient pairing done' : 'AirPlay pair-verify done');
       await this.openEventChannel();
       await this.request('RECORD', this.rtspUri);
       this.feedback = setInterval(() => this.sendFeedback(), FEEDBACK_EVERY_MS);
@@ -104,12 +116,23 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
     return this.data.send(message);
   }
 
-  /** Pair-verify as plain HTTP POSTs on the control socket; then everything on it is encrypted. */
-  private async pairVerify(): Promise<void> {
-    const exchange = new VerifyExchange(this.credentials);
+  /** Pair-verify with a pairing's keys, as plain HTTP POSTs on the control socket. */
+  private async pairVerify(credentials: HAPCredentials): Promise<Buffer> {
+    const exchange = new VerifyExchange(credentials);
     const m2 = await this.post('/pair-verify', exchange.m1());
     const m4 = await this.post('/pair-verify', await exchange.m3(m2));
-    const secret = exchange.m4(m4);
+    return exchange.m4(m4);
+  }
+
+  /** A transient pair-setup, as plain HTTP POSTs on the control socket. */
+  private async pairTransient(): Promise<Buffer> {
+    const exchange = new TransientExchange();
+    const m2 = await this.post('/pair-setup', exchange.m1());
+    return exchange.m4(await this.post('/pair-setup', exchange.m3(m2)));
+  }
+
+  /** Everything on the control socket after pairing is encrypted with keys from its secret. */
+  private async encryptControl(secret: Buffer): Promise<void> {
     const output = await hkdfSha512(secret, 'Control-Salt', 'Control-Write-Encryption-Key', 32);
     const input = await hkdfSha512(secret, 'Control-Salt', 'Control-Read-Encryption-Key', 32);
     if (this.closed) throw new Closed('Closed while connecting');
@@ -123,13 +146,18 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
       `Host: ${hostForURL(this.host, false)}:${this.port}`,
       'User-Agent: AirPlay/320.20',
       'Connection: keep-alive',
-      'X-Apple-HKP: 3',
+      // 4 asks for a transient pairing, 3 for pair-verify with keys.
+      `X-Apple-HKP: ${this.access === 'transient' ? 4 : 3}`,
       'Content-Type: application/octet-stream',
       `Content-Length: ${body.length}`,
       '',
       '',
     ].join('\r\n');
-    return this.exchange(Buffer.concat([Buffer.from(head), body]), `POST ${path}`).then(reply => reply.body);
+    const transient = this.access === 'transient';
+    const refusal = (status: number): AppleHomeError => transient && NOT_ALLOWED.has(status)
+      ? new NotAllowed(`The box doesn't let this client connect (HTTP ${status} from ${path})`)
+      : new Refused(`The box refused POST ${path} (status ${status})`);
+    return this.exchange(Buffer.concat([Buffer.from(head), body]), `POST ${path}`, undefined, refusal).then(reply => reply.body);
   }
 
   /** RTSP request, encrypted, with the headers every request carries. */
@@ -154,7 +182,12 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
   /**
    * One request and its response. Requests take turns, and RTSP replies must echo the CSeq.
    */
-  private exchange(plain: Buffer, what: string, cseq?: string): Promise<ParsedHTTP> {
+  private exchange(
+    plain: Buffer,
+    what: string,
+    cseq?: string,
+    refusal = (status: number): AppleHomeError => new Refused(`The box refused ${what} (status ${status})`),
+  ): Promise<ParsedHTTP> {
     const turn = this.queue.then(() => new Promise<ParsedHTTP>((resolve, reject) => {
       const socket = this.socket;
       if (!socket || this.closed) { reject(new Closed('The AirPlay session is closed')); return; }
@@ -168,7 +201,7 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
           clearTimeout(timer);
           const status = statusOf(reply.startLine);
           if (status === undefined) reject(new ProtocolError(`The box sent an invalid status for ${what}`));
-          else if (status < 200 || status >= 300) reject(new Refused(`The box refused ${what} (status ${status})`));
+          else if (status < 200 || status >= 300) reject(refusal(status));
           else resolve(reply);
         },
         reject: error => { clearTimeout(timer); reject(error); },
