@@ -75,7 +75,10 @@ const fieldType = field => {
   return field.repeated ? `${base}[]` : base;
 };
 const interfaces = types.map(type => {
-  const fields = type.fieldsArray.map(field => {
+  // Extensions arrive in load order, which varies; list them by name after the declared fields.
+  const ordered = [...type.fieldsArray.filter(field => !field.name.startsWith('.')),
+    ...type.fieldsArray.filter(field => field.name.startsWith('.')).sort((x, y) => x.name.localeCompare(y.name))];
+  const fields = ordered.map(field => {
     const name = /^[A-Za-z_$][\w$]*$/.test(field.name) ? field.name : `'${field.name}'`;
     return `  ${name}?: ${fieldType(field)};`;
   });

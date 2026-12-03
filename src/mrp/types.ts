@@ -307,19 +307,19 @@ export interface ProtocolMessage {
   timestamp?: string;
   errorDescription?: string;
   uniqueIdentifier?: string;
+  '.clientUpdatesConfigMessage'?: ClientUpdatesConfigMessage;
   '.deviceInfoMessage'?: DeviceInfoMessage;
+  '.playbackQueueRequestMessage'?: PlaybackQueueRequestMessage;
+  '.removeClientMessage'?: RemoveClientMessage;
+  '.removePlayerMessage'?: RemovePlayerMessage;
+  '.sendCommandMessage'?: SendCommandMessage;
   '.sendCommandResultMessage'?: SendCommandResultMessage;
+  '.setConnectionStateMessage'?: SetConnectionStateMessage;
+  '.setDefaultSupportedCommandsMessage'?: SetDefaultSupportedCommandsMessage;
   '.setNowPlayingClientMessage'?: SetNowPlayingClientMessage;
   '.setNowPlayingPlayerMessage'?: SetNowPlayingPlayerMessage;
-  '.sendCommandMessage'?: SendCommandMessage;
-  '.removePlayerMessage'?: RemovePlayerMessage;
-  '.removeClientMessage'?: RemoveClientMessage;
-  '.setDefaultSupportedCommandsMessage'?: SetDefaultSupportedCommandsMessage;
-  '.clientUpdatesConfigMessage'?: ClientUpdatesConfigMessage;
-  '.setConnectionStateMessage'?: SetConnectionStateMessage;
   '.setStateMessage'?: SetStateMessage;
   '.updateClientMessage'?: UpdateClientMessage;
-  '.playbackQueueRequestMessage'?: PlaybackQueueRequestMessage;
   '.updateContentItemMessage'?: UpdateContentItemMessage;
 }
 
