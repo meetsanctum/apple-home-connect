@@ -1,0 +1,11 @@
+name: Feature request
+description: Something a box does that the library could offer
+type: Feature
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like to do?
+      description: Say what it's for, and which boxes you'd use it with.
+    validations:
+      required: true

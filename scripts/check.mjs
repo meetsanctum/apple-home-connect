@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+/**
+ * Checks the built library against a real box: opens a Companion link and a player with keys
+ * from earlier pairings, says what each reports, watches for changes, and closes. It changes
+ * nothing on the box unless a command is given with --yes.
+ *
+ *   pnpm build && node scripts/check.mjs --keys box.json --address 192.168.1.20 \
+ *     --companion-port 49153 [--airplay-port 7000] [--model AppleTV14,1] [--name "Living Room"] \
+ *     [--watch 20] [--record recording.json] [--command pause --yes]
+ *
+ * box.json holds the keys as { "airplay": Keys, "companion": Keys }; either may be left out to
+ * check one side. --record writes the session, scrubbed of names, ids and keys, with what the
+ * library made of it, for src/__tests__/recordings.
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { connectCompanion, connectPlayer, createRecording, scrub } from '../dist/index.js';
+import { replay } from '../dist/replay.js';
+
+const { values: args } = parseArgs({
+  options: {
+    keys: { type: 'string' },
+    address: { type: 'string' },
+    'airplay-port': { type: 'string', default: '7000' },
+    'companion-port': { type: 'string' },
+    model: { type: 'string', default: 'AppleTV14,1' },
+    name: { type: 'string', default: 'Apple TV' },
+    watch: { type: 'string', default: '10' },
+    record: { type: 'string' },
+    command: { type: 'string' },
+    yes: { type: 'boolean', default: false },
+  },
+});
+
+const LINK_COMMANDS = ['wake', 'sleep', 'volumeUp', 'volumeDown'];
+const PLAYER_COMMANDS = ['play', 'pause', 'stop', 'next', 'previous'];
+
+if (!args.keys || !args.address) {
+  console.error('Usage: node scripts/check.mjs --keys box.json --address <ip> [--companion-port <port>] [--airplay-port 7000] …');
+  process.exit(2);
+}
+if (args.command && !LINK_COMMANDS.includes(args.command) && !PLAYER_COMMANDS.includes(args.command)) {
+  console.error(`--command is one of ${[...LINK_COMMANDS, ...PLAYER_COMMANDS].join(', ')}`);
+  process.exit(2);
+}
+if (args.command && !args.yes) {
+  console.error(`--command ${args.command} changes the box: add --yes once whoever is in the room knows.`);
+  process.exit(2);
+}
+
+const keys = JSON.parse(readFileSync(args.keys, 'utf8'));
+const started = Date.now();
+const log = (...parts) => console.log(`+${((Date.now() - started) / 1000).toFixed(1)}s`, ...parts);
+const { recorder, entries } = createRecording();
+const options = args.record ? { recorder } : {};
+const results = [];
+const pass = (what, detail = '') => { results.push(true); log('PASS', what, detail); };
+const fail = (what, error) => { results.push(false); log('FAIL', what, error?.name ?? '', error?.message ?? String(error)); };
+
+let link;
+let player;
+let live = {};
+
+if (keys.companion && args['companion-port']) {
+  try {
+    const endpoint = { address: args.address, port: Number(args['companion-port']), name: args.name, model: args.model };
+    link = await connectCompanion(endpoint, keys.companion, options);
+    pass('Companion link', `power ${link.power}, volume steps ${link.volume}, controls ${link.controls ?? 'not said'}`);
+    link.on('change', () => log('link', `power ${link.power}, volume steps ${link.volume}, controls ${link.controls}`));
+    link.on('close', () => log('link closed'));
+  } catch (error) {
+    fail('Companion link', error);
+  }
+}
+
+if (keys.airplay) {
+  try {
+    player = await connectPlayer({ address: args.address, port: Number(args['airplay-port']) }, keys.airplay, options);
+    const { state, app, kind, duration } = player.playing;
+    pass('Player', `power ${player.power}, ${state}${app ? ` in ${app.name}` : ''}${kind ? `, ${kind}` : ''}${duration ? `, ${Math.round(duration)} s` : ''}`);
+    log('player can', PLAYER_COMMANDS.concat('seek').map(each => `${each} ${player.can(each)}`).join(', '));
+    player.on('change', () => log('player', `power ${player.power}, ${player.playing.state}`));
+    player.on('close', reason => log('player closed', reason));
+    if (player.playing.artwork) {
+      try {
+        const picture = await player.picture();
+        pass('Picture', picture ? `${picture.type}, ${picture.data.byteLength} bytes` : 'none');
+      } catch (error) {
+        fail('Picture', error);
+      }
+    }
+  } catch (error) {
+    fail('Player', error);
+  }
+}
+
+if (args.command) {
+  try {
+    if (LINK_COMMANDS.includes(args.command)) {
+      if (!link) throw new Error('No Companion link for that command');
+      await link[args.command]();
+    } else {
+      if (!player) throw new Error('No player for that command');
+      await player.send(args.command);
+    }
+    pass(`Command ${args.command}`);
+  } catch (error) {
+    fail(`Command ${args.command}`, error);
+  }
+}
+
+const watch = Number(args.watch);
+if (watch > 0 && (link || player)) {
+  log(`watching for ${watch} s`);
+  await new Promise(resolve => setTimeout(resolve, watch * 1000));
+}
+
+if (link) live.link = { power: link.power, volume: link.volume, controls: link.controls };
+if (player) live.player = { power: player.power, state: player.playing.state };
+link?.close();
+player?.close();
+
+if (args.record) {
+  const scrubbed = scrub(entries);
+  const version = entries.find(entry => entry.channel === 'mrp' && entry.direction === 'in' && JSON.stringify(entry.message).includes('systemBuildVersion'));
+  const build = version ? /"systemBuildVersion":"([^"]+)"/.exec(JSON.stringify(version.message))?.[1] : undefined;
+  const expected = await replay(scrubbed, { name: 'Box', model: args.model });
+  // A replay must agree with the live session on everything the scrub keeps.
+  const agrees = JSON.stringify(expected.link ?? null) === JSON.stringify(live.link ?? null) &&
+    (expected.player?.power ?? null) === (live.player?.power ?? null) &&
+    (expected.player?.playing.state ?? null) === (live.player?.state ?? null);
+  if (agrees) pass('Replay of the recording');
+  else fail('Replay of the recording', new Error(`live ${JSON.stringify(live)}, replayed ${JSON.stringify(expected)}`));
+  writeFileSync(args.record, `${JSON.stringify({ box: { model: args.model, version: build ?? 'unknown' }, entries: scrubbed, expected }, null, 2)}\n`);
+  log('wrote', args.record, `${scrubbed.length} messages`);
+}
+
+const failed = results.filter(ok => !ok).length;
+log(failed ? `${failed} of ${results.length} failed` : `all ${results.length} passed`);
+process.exit(failed ? 1 : 0);

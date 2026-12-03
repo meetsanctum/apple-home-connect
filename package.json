@@ -19,7 +19,8 @@
     "gen:proto": "node scripts/gen-proto.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check": "node scripts/check.mjs"
   },
   "files": [
     "dist",

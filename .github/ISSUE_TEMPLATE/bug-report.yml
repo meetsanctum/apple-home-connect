@@ -1,0 +1,51 @@
+name: Bug report
+description: Something doesn't work with a box
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        To keep a security problem private until it's fixed,
+        [report it privately](https://github.com/meetsanctum/apple-home-connect/security/advisories/new)
+        instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Say what you called, what you saw and what you expected.
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: The box's model
+      description: As AirPlay announces it, such as AppleTV14,1.
+    validations:
+      required: true
+  - type: input
+    id: software
+    attributes:
+      label: The box's software version
+      description: In Settings → General → About on the box, such as tvOS 26.6.1.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: The library's version
+    validations:
+      required: true
+  - type: textarea
+    id: recording
+    attributes:
+      label: A recording
+      description: >-
+        `node scripts/check.mjs … --record recording.json` writes what the box said,
+        with names, ids, titles and keys replaced. Read it before you attach it:
+        issues are public.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: What a logger passed in `options.logger` wrote. Leave out anything private.
+      render: shell
