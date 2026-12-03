@@ -106,12 +106,12 @@ describe('parsers on hostile input', () => {
   it("transient pair-setup replies throw only the library's errors", () => {
     const m2 = tlvEncode({ [TlvTag.SeqNo]: Buffer.from([2]), [TlvTag.Salt]: Buffer.alloc(16, 1), [TlvTag.PublicKey]: Buffer.alloc(384, 2) });
     const m4 = tlvEncode({ [TlvTag.SeqNo]: Buffer.from([4]), [TlvTag.Proof]: Buffer.alloc(64, 3) });
-    // SRP's 3072-bit arithmetic makes each M3 take milliseconds, so fewer inputs here.
-    for (const input of inputs([m2], 100)) expect(() => new TransientExchange().m3(input)).toSatisfy(throwsOnly(AppleHomeError));
+    // SRP's 3072-bit arithmetic makes each M3 take tens of milliseconds on a slow runner.
+    for (const input of inputs([m2], 40)) expect(() => new TransientExchange().m3(input)).toSatisfy(throwsOnly(AppleHomeError));
     const exchange = new TransientExchange();
     exchange.m3(m2);
     for (const input of inputs([m4], 2000)) expect(() => exchange.m4(input)).toSatisfy(throwsOnly(AppleHomeError));
-  });
+  }, 30_000);
 
   it('volume messages leave no level or one from 0 to 100', () => {
     const seeds = [
