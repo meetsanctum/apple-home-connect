@@ -4,8 +4,11 @@
  */
 
 import bplistCreator from 'bplist-creator';
-import { parseBuffer } from 'bplist-parser';
 import { MAX_DATA_FRAME } from '../limits.js';
+import { parsePlist } from './plist.js';
+
+/** What reading one frame's property list may cost: its bytes, copied, and its objects. */
+const PLIST_WORK = 2 * MAX_DATA_FRAME;
 import { ProtocolError } from '../errors.js';
 import { MRPMessage } from '../mrp/messages.js';
 
@@ -145,7 +148,7 @@ export interface ParsedDataStreamFrame {
 
 /**
  * Parse one frame starting at `offset`. Returns null if the buffer does not yet hold the
- * whole frame; sizes smaller than the header or above MAX_DATA_FRAME throw ProtocolError. Plist parse errors are swallowed and reported as a frame with no protobufs.
+ * whole frame; sizes smaller than the header or above MAX_DATA_FRAME throw ProtocolError. A property list that can't be read gives a frame with no protobufs.
  */
 export function parseDataStreamFrame(buf: Buffer, offset = 0): ParsedDataStreamFrame | null {
   if (buf.length - offset < HEADER_SIZE) return null;
@@ -165,21 +168,15 @@ export function parseDataStreamFrame(buf: Buffer, offset = 0): ParsedDataStreamF
 
   const plistBuf = buf.subarray(offset + HEADER_SIZE, offset + totalSize);
 
-  try {
-    const parsed = parseBuffer(plistBuf);
-    const payload = parsed[0] as Record<string, unknown>;
-    const params = payload?.params as Record<string, unknown> | undefined;
-    const data = params?.data as Buffer | undefined;
-
-    if (!data) {
-      // Empty payload (e.g., rply with just {})
-      return { messageType, protobufMessages: [], seqno, totalSize };
-    }
-
-    return { messageType, protobufMessages: splitProtobufs(data), seqno, totalSize };
-  } catch {
+  // A bounded reader: a few bytes of shared references would otherwise cost exponential work.
+  const payload = parsePlist(plistBuf, PLIST_WORK);
+  const params = payload instanceof Map ? payload.get('params') : undefined;
+  const data = params instanceof Map ? params.get('data') : undefined;
+  if (!(data instanceof Uint8Array)) {
+    // An empty payload, as a rply's, or one that couldn't be read.
     return { messageType, protobufMessages: [], seqno, totalSize };
   }
+  return { messageType, protobufMessages: splitProtobufs(Buffer.from(data.buffer, data.byteOffset, data.byteLength)), seqno, totalSize };
 }
 
 /** Build a header-only "rply" frame acknowledging the received sync frame with `seqno`. */

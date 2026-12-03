@@ -59,14 +59,20 @@ export class Closed extends AppleHomeError {
 const unreachableCodes = new Set([
   'ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'EHOSTUNREACH', 'EHOSTDOWN', 'ENETUNREACH',
   'ENETDOWN', 'ETIMEDOUT', 'EPIPE', 'EADDRNOTAVAIL',
+  // A name that doesn't resolve, such as a `.local` name on a host without mDNS in its resolver.
+  'ENOTFOUND', 'EAI_AGAIN',
 ]);
 
-/** A socket's error as Unreachable where it is one; anything else as it came. */
+/**
+ * A socket's error as Unreachable where it is one, Node's HTTP parser's as ProtocolError;
+ * anything else as it came.
+ */
 export function fromSocketError(error: unknown): unknown {
   if (error instanceof AppleHomeError) return error;
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
   if (code !== undefined && unreachableCodes.has(code)) {
     return new Unreachable(`${code}: the box can't be reached`, { cause: error });
   }
+  if (code?.startsWith('HPE_')) return new ProtocolError(`${code}: the box's answer isn't HTTP`, { cause: error });
   return error;
 }

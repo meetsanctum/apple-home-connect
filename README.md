@@ -8,7 +8,7 @@ Pair with and control Apple TVs from Node.js, on the local network:
 - **A player**, MRP over AirPlay: what plays, in which app, how far along, its
   picture, and play, pause, stop, next, previous and seek.
 
-It needs Node.js 24 or later and has four dependencies. It finds no boxes
+It needs Node.js 24 or later and has three dependencies. It finds no boxes
 itself: give it the address and port each service announces over Bonjour
 (`_airplay._tcp` and `_companion-link._tcp`), from any mDNS library.
 
@@ -19,10 +19,10 @@ npm install @meetsanctum/apple-home-connect
 ## Pairing
 
 Each service pairs on its own and leaves its own keys: AirPlay's open the
-player, Companion's open a link. The saved keys include a `service` field.
-If you're loading older keys in TypeScript, add the service that issued them
-(`airplay` or `companion`). Keep the keys secret: they let anyone act as this
-client.
+player, Companion's open a link. The keys say which service they came from,
+in `service`; keys saved by another library, without it, still work, but in
+TypeScript add the field (`airplay` or `companion`). Keep the keys secret: they
+let anyone act as this client.
 
 ```ts
 import { pairCompanion, connectCompanion, WrongCode } from '@meetsanctum/apple-home-connect';

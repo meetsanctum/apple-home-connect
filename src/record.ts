@@ -155,6 +155,8 @@ export function scrub(entries: readonly Recorded[]): Recorded[] {
     if (value === null || typeof value !== 'object') return value;
     if (Array.isArray(value)) return value.map(each => visit(key, each, depth + 1));
     if ('$bytes' in value && typeof value.$bytes === 'string') return bytes(key, value.$bytes);
+    // A 64-bit OPACK integer can be an id, like a 64-bit protobuf number.
+    if ('$bigint' in value && typeof value.$bigint === 'string') return { $bigint: placeholder(key, value.$bigint) };
     if ('$map' in value && Array.isArray(value.$map)) {
       return {
         $map: (value.$map as Json[][]).map(([name, each]) => {

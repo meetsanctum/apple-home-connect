@@ -2,7 +2,7 @@
 import { NowPlayingInfo } from '../now-playing-info.js';
 import { SupportedCommand } from '../supported-command.js';
 import { MessageType } from './messages.js';
-import { MAX_CLIENTS, MAX_PACKED_INFO, MAX_PLAYERS, MAX_QUEUE_ITEMS } from '../limits.js';
+import { MAX_CLIENTS, MAX_PACKED_INFO, MAX_PLAYERS, MAX_QUEUE_ITEMS, MAX_TEXT } from '../limits.js';
 
 type Payload = Record<string, any>;
 interface Player {
@@ -34,14 +34,27 @@ export function carriesState(setState: Payload): boolean {
     Object.keys(setState.nowPlayingInfo ?? {}).length > 0;
 }
 
-/** Retain only fields that feed the normalized snapshot; opaque metadata must not pin a frame. */
+/**
+ * Retain only fields that feed the normalized snapshot; opaque metadata must not pin a frame,
+ * and text is cut to MAX_TEXT, since the counts alone don't bound what a box can make this keep.
+ */
 function retain(fields: Payload, names: readonly string[]): Payload {
   const retained: Payload = {};
   for (const name of names) {
-    if (Object.prototype.hasOwnProperty.call(fields, name)) retained[name] = fields[name];
+    if (!Object.prototype.hasOwnProperty.call(fields, name)) continue;
+    const value = fields[name];
+    retained[name] = cut(value);
   }
   return retained;
 }
+
+/** A string from the box, cut to MAX_TEXT; anything else as it is. */
+function cut<T>(value: T): T {
+  return (typeof value === 'string' && value.length > MAX_TEXT ? value.slice(0, MAX_TEXT) : value) as T;
+}
+
+/** What the snapshot reads of a client. */
+const CLIENT_FIELDS = ['bundleIdentifier', 'displayName'] as const;
 
 /** Items with packed now-playing info kept across all players: at most 512 KiB. */
 const MAX_PACKED_ITEMS = 8;
@@ -151,8 +164,10 @@ export class PlayerState {
   update(type: number, payload: Payload): boolean {
     const path = payload.playerPath ?? {};
     const clientInfo = payload.client ?? path.client ?? {};
-    const bundle = clientInfo.bundleIdentifier ?? EMPTY_CLIENT;
+    const bundle: string = cut(clientInfo.bundleIdentifier ?? EMPTY_CLIENT);
     let client = this.clients.get(bundle);
+    // Removing a client this side never heard of changes nothing, and must not make room for it.
+    if (!client && type === MessageType.RemoveClient) return false;
     if (!client) {
       // A box has a few apps that play; past the limit the oldest that isn't playing goes.
       if (this.clients.size >= MAX_CLIENTS) {
@@ -161,11 +176,11 @@ export class PlayerState {
         for (const player of this.clients.get(oldest)!.players.values()) this.packedInfo.delete(player);
         this.clients.delete(oldest);
       }
-      client = { info: clientInfo, players: new Map() };
+      client = { info: {}, players: new Map() };
       this.clients.set(bundle, client);
     }
-    client.info = { ...client.info, ...clientInfo };
-    const identifier = path.player?.identifier ?? DEFAULT_PLAYER;
+    client.info = { ...client.info, ...retain(clientInfo, CLIENT_FIELDS) };
+    const identifier: string = cut(path.player?.identifier ?? DEFAULT_PLAYER);
     if (type === MessageType.SetNowPlayingClient) {
       this.routed = true;
       this.selected = true;
@@ -181,7 +196,7 @@ export class PlayerState {
       return true;
     }
     if (type === MessageType.SetNowPlayingPlayer) {
-      client.active = path.player?.identifier || null;
+      client.active = cut(path.player?.identifier) || null;
       if (!this.selected) { this.activeClient = bundle; this.selected = true; }
       if (this.activeClient === bundle) this.routed = true;
       return this.activeClient === bundle;
@@ -214,7 +229,7 @@ export class PlayerState {
     if (type === MessageType.SetState) {
       if (carriesState(payload)) player.hasState = true;
       for (const field of ['playbackState', 'displayName']) {
-        if (payload[field] !== undefined) player.state[field] = payload[field];
+        if (payload[field] !== undefined) player.state[field] = cut(payload[field]);
       }
       if (payload.playbackQueue !== undefined) {
         // Keep only snapshot fields; opaque queue blobs and artwork must not be retained.

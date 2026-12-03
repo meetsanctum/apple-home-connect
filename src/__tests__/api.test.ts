@@ -121,6 +121,19 @@ describe('connectCompanion', () => {
     expect(link.power).toBe('on');
   });
 
+  it('stays open when a change listener throws', async () => {
+    const { box, keys } = await pairedCompanion();
+    const link: Link = kept(await connectCompanion(endpoint(box), keys));
+    let closed = false;
+    link.on('close', () => { closed = true; });
+    link.on('change', () => { throw new Error('a caller bug'); });
+    box.event('SystemStatus', new Map([['state', 1]]));
+    await until(() => link.power === 'off');
+    box.event('_iMC', new Map([['_mcF', 0x101]]));
+    await until(() => link.controls === 0x101);
+    expect(closed).toBe(false);
+  });
+
   it('follows power, volume steps and controls as the box reports them', async () => {
     const { box, keys } = await pairedCompanion();
     const link: Link = kept(await connectCompanion(endpoint(box), keys));

@@ -98,3 +98,33 @@ it.each([0, 1, 31])('rejects totalSize %s smaller than its DataStream header', (
   bytes.writeUInt32BE(size);
   expect(() => parseDataStreamFrame(bytes)).toThrow(/size|header/i);
 });
+
+/** A property list of arrays, each holding `fanOut` references to the next: tiny, but exponential to expand. */
+function sharedArrays(depth: number, fanOut: number): Buffer {
+  const objects: Buffer[] = [];
+  for (let level = 0; level < depth; level++) objects.push(Buffer.from([0xa0 | fanOut, ...Array<number>(fanOut).fill(level + 1)]));
+  objects.push(Buffer.from([0x10, 0x01]));
+  const header = Buffer.from('bplist00', 'latin1');
+  const offsets: number[] = [];
+  let at = header.length;
+  for (const each of objects) { offsets.push(at); at += each.length; }
+  const trailer = Buffer.alloc(32);
+  trailer[6] = 2;
+  trailer[7] = 1;
+  trailer.writeBigUInt64BE(BigInt(objects.length), 8);
+  trailer.writeBigUInt64BE(BigInt(at), 24);
+  const table = Buffer.alloc(objects.length * 2);
+  offsets.forEach((offset, i) => table.writeUInt16BE(offset, i * 2));
+  return Buffer.concat([header, ...objects, table, trailer]);
+}
+
+it('reads a frame of shared references at once, without expanding them', () => {
+  const plist = sharedArrays(12, 10);
+  const header = Buffer.alloc(32);
+  header.writeUInt32BE(32 + plist.length, 0);
+  header.write('sync', 4, 'ascii');
+  const started = performance.now();
+  const frame = parseDataStreamFrame(Buffer.concat([header, plist]), 0);
+  expect(performance.now() - started).toBeLessThan(100);
+  expect(frame?.protobufMessages).toEqual([]);
+});

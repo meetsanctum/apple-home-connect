@@ -7,7 +7,6 @@ import { EventEmitter } from 'node:events';
 import type { Socket } from 'node:net';
 import { randomBytes, randomUUID } from 'node:crypto';
 import bplistCreator from 'bplist-creator';
-import { parseBuffer } from 'bplist-parser';
 import { connectSocket, hostForURL } from '../net.js';
 import { HAPSession } from '../util/hap-session.js';
 import { hkdfSha512 } from '../util/crypto.js';
@@ -20,6 +19,10 @@ import { AppleHomeError, Closed, ProtocolError, Refused, Unreachable, fromSocket
 import { loggerOf, type Logger } from '../logger.js';
 import type { HAPCredentials } from '../auth/types.js';
 import type { MrpTransport } from '../mrp/session.js';
+import { parsePlist, type Value as PlistValue } from '../util/plist.js';
+
+/** What reading a SETUP reply's property list may cost: twice the largest body. */
+const PLIST_WORK = 2 * MAX_RTSP_BODY;
 
 /** `clientTypeUUID` that asks for an MRP data stream (stream type 130). */
 const DATA_CHANNEL_TYPE_UUID = '1910A70F-DBC0-4242-AF95-115DB30604E1';
@@ -226,7 +229,7 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
       osBuildVersion: '21A5248v',
       sourceVersion: '550.10',
     }));
-    const eventPort = plistOf(reply.body)?.eventPort;
+    const eventPort = plistOf(reply.body)?.get('eventPort');
     if (eventPort === undefined) return;
     if (!isBoxPort(eventPort)) throw new ProtocolError('The box named an event port outside its range');
     const events = this.events = new EventChannel();
@@ -249,8 +252,9 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
         clientTypeUUID: DATA_CHANNEL_TYPE_UUID,
       }],
     }));
-    const streams = plistOf(reply.body)?.streams;
-    const named = Array.isArray(streams) ? (streams[0] as Record<string, unknown> | undefined)?.dataPort : undefined;
+    const streams = plistOf(reply.body)?.get('streams');
+    const first = Array.isArray(streams) ? streams[0] : undefined;
+    const named = first instanceof Map ? first.get('dataPort') : undefined;
     const dataPort = named ?? this.port;
     if (!isBoxPort(dataPort)) throw new ProtocolError('The box named a data port outside its range');
     const data = this.data = new DataChannel();
@@ -301,13 +305,9 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
   }
 }
 
-/** A binary plist body's top dictionary, or undefined where it has none. */
-function plistOf(body: Buffer): Record<string, unknown> | undefined {
+/** A binary plist body's top dictionary, or undefined where it has none or can't be read. */
+function plistOf(body: Buffer): Map<string, PlistValue> | undefined {
   if (!body.length) return undefined;
-  try {
-    const [top] = parseBuffer(body) as unknown[];
-    return top && typeof top === 'object' ? top as Record<string, unknown> : undefined;
-  } catch {
-    return undefined;
-  }
+  const top = parsePlist(body, PLIST_WORK);
+  return top instanceof Map ? top : undefined;
 }

@@ -49,12 +49,12 @@
   "packageManager": "pnpm@10.33.0",
   "dependencies": {
     "bplist-creator": "^0.1.1",
-    "bplist-parser": "^0.5.0",
     "fast-srp-hap": "^2.0.4",
     "protobufjs": "^8.8.1"
   },
   "devDependencies": {
     "@types/node": "^25.1.0",
+    "bplist-parser": "^0.5.0",
     "typescript": "^5.9.3",
     "vitest": "^4.0.18"
   }

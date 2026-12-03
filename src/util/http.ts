@@ -6,9 +6,8 @@
 import http from 'node:http';
 import { MAX_PAIRING_MESSAGE } from '../limits.js';
 import { ProtocolError, Unreachable, fromSocketError } from '../errors.js';
+import { CONNECT_TIMEOUT_MS } from '../net.js';
 
-/** Deadline for opening a new TCP connection, shared with `connectSocket`. */
-export const CONNECT_TIMEOUT_MS = 5000;
 
 /** Headers an AirPlay sender sends on pairing requests; X-Apple-HKP: 3 selects HomeKit-style pairing. */
 const DEFAULT_HEADERS: Record<string, string> = {
@@ -31,7 +30,7 @@ export class PersistentHttp {
   private agent: http.Agent;
 
   /**
-   * @param timeoutMs Socket inactivity timeout per request, armed once connected; 0 disables it.
+   * @param timeoutMs How long a request may take in all, from sending to the answer's end; 0 sets no limit.
    * @param maxBody The largest response body taken; the default fits any pairing message.
    */
   constructor(
@@ -65,7 +64,14 @@ export class PersistentHttp {
   }
 
   private send(method: 'GET' | 'POST', path: string, body: Buffer): Promise<{ status: number; body: Buffer }> {
-    return new Promise((resolve, reject) => {
+    return new Promise((outerResolve, outerReject) => {
+      // A deadline, not an idle timer: a box that keeps sending interim answers or trickles bytes
+      // never goes idle.
+      const deadline = this.timeoutMs > 0
+        ? setTimeout(() => req.destroy(new Unreachable(`The box didn't answer ${path} in time`)), this.timeoutMs)
+        : undefined;
+      const resolve = (value: { status: number; body: Buffer }): void => { clearTimeout(deadline); outerResolve(value); };
+      const reject = (error: unknown): void => { clearTimeout(deadline); outerReject(error); };
       const req = http.request(
         {
           hostname: this.host,
@@ -98,7 +104,6 @@ export class PersistentHttp {
         socket.once('connect', clear);
         req.once('close', clear);
       });
-      if (this.timeoutMs > 0) req.setTimeout(this.timeoutMs, () => req.destroy(new Unreachable(`The box didn't answer ${path} in time`)));
       req.on('error', reject);
       req.write(body);
       req.end();

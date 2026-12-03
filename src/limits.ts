@@ -32,6 +32,9 @@ export const MAX_CLIENTS = 32;
 export const MAX_PLAYERS = 16;
 export const MAX_QUEUE_ITEMS = 64;
 
+/** The longest text kept from what a box says plays; titles run to a few hundred characters. */
+export const MAX_TEXT = 4096;
+
 /** An item's packed now-playing info kept; TVs send about 1 KB. */
 export const MAX_PACKED_INFO = 64 * 1024;
 

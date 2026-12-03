@@ -168,3 +168,11 @@ it('scrubs an item\'s packed info down to its season, episode and a placeholder 
   expect(scrubbed.toString('latin1')).not.toContain('Secret');
   expect(nowPlayingDataOf(scrubbed)).toEqual({ season: 2, episode: 7, episodeTitle: expect.stringMatching(/^episodeTitle-\d+$/) });
 });
+
+it('scrubs a 64-bit OPACK integer into another number', () => {
+  const [entry] = scrub([{ at: 0, channel: 'companion', direction: 'in', message: toJson(new Map<OpackValue, OpackValue>([['_i', '_systemInfo'], ['_c', new Map<OpackValue, OpackValue>([['accountID', 12345678901234567890n]])]])) }]);
+  const scrubbed = fromJson(entry!.message) as Map<string, Map<string, bigint>>;
+  const id = scrubbed.get('_c')!.get('accountID');
+  expect(typeof id).toBe('bigint');
+  expect(id).not.toBe(12345678901234567890n);
+});

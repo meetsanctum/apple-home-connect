@@ -330,7 +330,12 @@ export class CompanionConnection extends EventEmitter implements CompanionChanne
       }
     }
     const identifier = value.get('_i');
-    this.emit('event', { identifier: typeof identifier === 'string' ? identifier : undefined, data: value } satisfies CompanionEvent);
+    // A listener that throws, such as a caller's change handler, is the caller's error, not the box's.
+    try {
+      this.emit('event', { identifier: typeof identifier === 'string' ? identifier : undefined, data: value } satisfies CompanionEvent);
+    } catch (error) {
+      this.log.warn('A Companion listener threw', { error: String(error) });
+    }
   }
 
   private record(direction: 'in' | 'out', message: OpackDict): void {
