@@ -4,6 +4,8 @@
  * Used unencrypted during pair-setup/pair-verify; CompanionSession reuses the header layout afterwards.
  */
 
+import { ProtocolError } from '../errors.js';
+
 /** Companion frame type byte (first byte of every frame header). */
 export enum FrameType {
   /** Pair-setup, first message (M1). */
@@ -47,9 +49,12 @@ export function encodeFrame(type: FrameType, payload: Buffer): Buffer {
 /**
  * Split a byte stream into every complete frame it contains.
  * Payloads and the remainder are copies, so the caller may discard `buffer`.
+ * @param maxLength The longest payload taken; a header that claims more throws at once, before
+ *   its payload arrives.
  * @returns the complete frames, plus any trailing bytes of a partial frame to prepend to the next read
+ * @throws ProtocolError on a frame longer than `maxLength`
  */
-export function parseFrames(buffer: Buffer): { frames: Frame[]; remainder: Buffer } {
+export function parseFrames(buffer: Buffer, maxLength = 0xffffff): { frames: Frame[]; remainder: Buffer } {
   const frames: Frame[] = [];
   let offset = 0;
 

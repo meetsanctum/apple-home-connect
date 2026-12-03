@@ -1,151 +1,58 @@
-/** MRP builder and decoder regressions, including independent wire fixtures. */
+/** MRP builders and decoding, against wire bytes written out by hand. */
 import { describe, it, expect } from 'vitest';
-import { MRPMessage, MessageType, HID_KEY_MAP } from '../messages.js';
+import { MRPMessage, MessageType, ConnectionState } from '../messages.js';
 
-describe('MRP Messages', () => {
-  it('creates a DeviceInfoMessage', async () => {
-    const msg = await MRPMessage.deviceInfo({
-      uniqueIdentifier: 'test-device',
-      name: 'Node ATV',
-    });
-    expect(msg).toBeInstanceOf(Buffer);
-    expect(msg.length).toBeGreaterThan(0);
+describe('MRP messages', () => {
+  it('gives every request a fresh upper-case identifier', () => {
+    const a = MRPMessage.decode(MRPMessage.bare(MessageType.GetKeyboardSession));
+    const b = MRPMessage.decode(MRPMessage.bare(MessageType.GetKeyboardSession));
+    expect(a.identifier).toMatch(/^[0-9A-F-]{36}$/);
+    expect(a.identifier).not.toBe(b.identifier);
   });
 
-  it('creates a SendCommandMessage', async () => {
-    const msg = await MRPMessage.sendCommand(MessageType.SendCommand);
-    expect(msg).toBeInstanceOf(Buffer);
-  });
-
-  it('decodes a Generic flush from independent wire bytes as type 42', async () => {
-    const decoded = await MRPMessage.decode(Buffer.from('082a', 'hex'));
-    expect(decoded.type).toBe(42);
-    expect(Object.hasOwn(decoded, 'type')).toBe(true);
-  });
-
-  it('encodes a Generic flush with wire discriminator 42', async () => {
-    const msg = await MRPMessage.sendCommand(MessageType.GenericMessage);
-    expect(msg.subarray(0, 2).toString('hex')).toBe('082a');
-    expect((await MRPMessage.decode(msg)).type).toBe(42);
-  });
-
-  it('encodes SendButton with type 39 and payload extension 43', async () => {
-    const msg = await MRPMessage.sendButtonEvent(1, 0x8C, true);
-    expect(msg.subarray(0, 2).toString('hex')).toBe('0827');
-    expect(msg.subarray(msg.indexOf(Buffer.from('da02', 'hex'))).toString('hex'))
-      .toBe('da02070801108c011801');
-  });
-
-  it('decodes the independent type 39 SendButton fixture', async () => {
-    const decoded = await MRPMessage.decode(Buffer.from('0827da02070801108c011801', 'hex'));
-    expect(decoded.type).toBe(39);
-    expect(decoded['.sendButtonEventMessage']).toMatchObject({
-      usagePage: 1, usage: 0x8C, buttonDown: true,
+  it('describes this client in DeviceInfo as the TV Remote app does', () => {
+    const decoded = MRPMessage.decode(MRPMessage.deviceInfo({ uniqueIdentifier: 'client-1', name: 'Test' }));
+    expect(decoded.type).toBe(MessageType.DeviceInfo);
+    expect(decoded['.deviceInfoMessage']).toMatchObject({
+      uniqueIdentifier: 'client-1', name: 'Test', applicationBundleIdentifier: 'com.apple.TVRemote', protocolVersion: 1,
     });
   });
 
-  it('decodes a ProtocolMessage', async () => {
-    const msg = await MRPMessage.deviceInfo({
-      uniqueIdentifier: 'test',
-      name: 'test',
-    });
-    const decoded = await MRPMessage.decode(msg);
-    expect(decoded).toBeDefined();
+  it('keeps a type the schema doesn\'t list instead of dropping the message', () => {
+    // Type 120, then field 85, uniqueIdentifier, "abc".
+    const decoded = MRPMessage.decode(Buffer.from('0878aa0503616263', 'hex'));
+    expect(decoded.type).toBe(120);
+    expect(decoded.uniqueIdentifier).toBe('abc');
   });
 
-  it('decodes only fields present on the wire (no proto defaults or empty repeated fields)', async () => {
-    // type=4 with an empty SetStateMessage extension (field 9).
-    const setState = await MRPMessage.decode(Buffer.from('08044a00', 'hex'));
-    expect(setState['.setStateMessage']).toEqual({});
-    const info = (await MRPMessage.decode(await MRPMessage.deviceInfo({ uniqueIdentifier: 'u', name: 'n' })))['.deviceInfoMessage'] as Record<string, unknown>;
-    expect(Object.hasOwn(info, 'groupedDevices')).toBe(false);
-    expect(info.uniqueIdentifier).toBe('u');
+  it('decodes only the fields on the wire, with no defaults', () => {
+    // Type 4 with an empty SetStateMessage extension (field 9).
+    expect(MRPMessage.decode(Buffer.from('08044a00', 'hex'))['.setStateMessage']).toEqual({});
+    const info = MRPMessage.decode(MRPMessage.deviceInfo({ uniqueIdentifier: 'u', name: 'n' }))['.deviceInfoMessage']!;
+    expect(Object.hasOwn(info, 'logicalDeviceCount')).toBe(false);
   });
 
-  it('creates a SendButtonEventMessage', async () => {
-    const msg = await MRPMessage.sendButtonEvent(1, 0x8C, true);
-    expect(msg).toBeInstanceOf(Buffer);
-    expect(msg.length).toBeGreaterThan(0);
-
-    const decoded = await MRPMessage.decode(msg);
-    expect(decoded.type).toBe(MessageType.SendButtonEvent);
+  it('reads SetConnectionState as the box sends it on going to sleep', () => {
+    const sent = MRPMessage.decode(MRPMessage.setConnectionState(ConnectionState.Disconnected));
+    expect(sent.type).toBe(MessageType.SetConnectionState);
+    expect(sent['.setConnectionStateMessage']).toEqual({ state: 3 });
   });
 
-  it('creates a SetConnectionStateMessage', async () => {
-    const msg = await MRPMessage.setConnectionState(2);
-    expect(msg).toBeInstanceOf(Buffer);
-
-    const decoded = await MRPMessage.decode(msg);
-    expect(decoded.type).toBe(MessageType.SetConnectionState);
-  });
-
-  it('creates a ClientUpdatesConfigMessage', async () => {
-    const msg = await MRPMessage.clientUpdatesConfig({
-      nowPlayingUpdates: true,
-      volumeUpdates: true,
-    });
-    expect(msg).toBeInstanceOf(Buffer);
-
-    const decoded = await MRPMessage.decode(msg);
-    expect(decoded.type).toBe(MessageType.ClientUpdatesConfig);
-  });
-
-  it('creates a SendMediaCommand', async () => {
-    const msg = await MRPMessage.sendMediaCommand(18); // SkipForward
-    expect(msg).toBeInstanceOf(Buffer);
-
-    const decoded = await MRPMessage.decode(msg);
+  it('puts a seek\'s position in the command\'s options', () => {
+    const decoded = MRPMessage.decode(MRPMessage.sendCommand(45, { playbackPosition: 61.5 }));
     expect(decoded.type).toBe(MessageType.SendCommand);
+    expect(decoded['.sendCommandMessage']).toEqual({ command: 45, options: { playbackPosition: 61.5 } });
   });
 
-  it('has HID key mappings for all remote buttons', () => {
-    const expectedKeys = ['up', 'down', 'left', 'right', 'select', 'menu', 'home', 'top_menu', 'play_pause', 'volume_up', 'volume_down'];
-    for (const key of expectedKeys) {
-      expect(HID_KEY_MAP[key]).toBeDefined();
-      expect(HID_KEY_MAP[key].usagePage).toBeGreaterThan(0);
-      expect(HID_KEY_MAP[key].usage).toBeGreaterThan(0);
-    }
+  it('asks for the playing item, with its picture only when a size is given', () => {
+    const plain = MRPMessage.decode(MRPMessage.playbackQueueRequest())['.playbackQueueRequestMessage'];
+    expect(plain).toMatchObject({ location: 0, length: 1, includeMetadata: true, artworkWidth: 0, artworkHeight: 0 });
+    const sized = MRPMessage.decode(MRPMessage.playbackQueueRequest({ artworkWidth: 600, artworkHeight: 600 }))['.playbackQueueRequestMessage'];
+    expect(sized).toMatchObject({ artworkWidth: 600, artworkHeight: 600 });
   });
 
-  it('creates a WakeDeviceMessage', async () => {
-    const msg = await MRPMessage.wakeDevice();
-    expect(msg).toBeInstanceOf(Buffer);
-    expect(msg.length).toBeGreaterThan(0);
-
-    const decoded = await MRPMessage.decode(msg);
-    expect(decoded.type).toBe(MessageType.WakeDevice);
-  });
-
-  it('creates a PlaybackQueueRequestMessage', async () => {
-    const msg = await MRPMessage.playbackQueueRequest({
-      location: 0,
-      length: 5,
-      includeMetadata: true,
-      artworkWidth: 400,
-      artworkHeight: 400,
-    });
-    expect(msg).toBeInstanceOf(Buffer);
-    expect(msg.length).toBeGreaterThan(0);
-
-    const decoded = await MRPMessage.decode(msg);
-    expect(decoded.type).toBe(MessageType.PlaybackQueueRequest);
-  });
-
-  it('creates a PlaybackQueueRequestMessage with defaults', async () => {
-    const msg = await MRPMessage.playbackQueueRequest();
-    expect(msg).toBeInstanceOf(Buffer);
-
-    const decoded = await MRPMessage.decode(msg);
-    expect(decoded.type).toBe(MessageType.PlaybackQueueRequest);
-  });
-
-  it('creates media commands for Play, Pause, NextTrack, PreviousTrack', async () => {
-    for (const command of [1, 2, 5, 6]) {
-      const msg = await MRPMessage.sendMediaCommand(command);
-      expect(msg).toBeInstanceOf(Buffer);
-
-      const decoded = await MRPMessage.decode(msg);
-      expect(decoded.type).toBe(MessageType.SendCommand);
-    }
+  it('encodes a decoded message back to the same bytes', () => {
+    const original = MRPMessage.sendCommand(45, { playbackPosition: 12 });
+    expect(MRPMessage.encode(MRPMessage.decode(original)).equals(original)).toBe(true);
   });
 });

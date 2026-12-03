@@ -8,6 +8,7 @@ import { CompanionPairSetup } from '../companion/pair-setup.js';
 import { FrameType, encodeFrame } from '../companion/framing.js';
 import { opackEncode } from '../companion/opack.js';
 import { TlvTag, tlvEncode } from '../util/tlv.js';
+import { CodeExpired } from '../errors.js';
 
 let server: Server | undefined;
 afterEach(() => { server?.close(); server = undefined; });
@@ -21,5 +22,5 @@ it('fails at once with a clear error when the TV ended the session before the PI
   const pairing = new CompanionPairSetup('127.0.0.1', (server.address() as { port: number }).port);
   await pairing.start();
   await new Promise(resolve => setTimeout(resolve, 50)); // let the TV's FIN arrive
-  await expect(pairing.finish('1234')).rejects.toThrow(/PIN expired/);
+  await expect(pairing.finish('1234')).rejects.toThrow(CodeExpired);
 }, 2000);

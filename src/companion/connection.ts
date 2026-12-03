@@ -1,76 +1,93 @@
 /**
- * Companion protocol connection for Apple TV.
- * Connects via TCP to the companion-link port, performs pair-verify with stored
- * pair-setup credentials, then exchanges OPACK-encoded messages over encrypted frames.
+ * A Companion connection: TCP to the box's companion-link port, pair-verify with stored keys,
+ * then OPACK messages in encrypted frames. Requests carry an `_x` the reply echoes; anything
+ * else the box sends is an event.
  */
-
 import { EventEmitter } from 'node:events';
 import type { Socket } from 'node:net';
-import { connectSocket } from '../connection.js';
-import {
-  generateKeyPairSync,
-  diffieHellman,
-  sign,
-  verify as cryptoVerify,
-} from 'node:crypto';
-import { TlvTag, tlvEncode, tlvDecode } from '../util/tlv.js';
-import { hkdfSha512, encryptChaCha20, decryptChaCha20, x25519PublicKeyFromRaw, ed25519PublicKeyFromRaw, ed25519PrivateKeyFromSeed } from '../util/crypto.js';
+import { connectSocket } from '../net.js';
+import { hkdfSha512 } from '../util/crypto.js';
+import { VerifyExchange } from '../auth/verify.js';
 import { FrameType, encodeFrame, parseFrames, type Frame } from './framing.js';
 import { CompanionSession } from './companion-session.js';
-import {
-  opackEncode, opackDecode, type OpackValue, type OpackDict,
-} from './opack.js';
+import { opackEncode, opackDecode, type OpackValue, type OpackDict } from './opack.js';
+import { MAX_COMPANION_FRAME, MAX_PAIRING_MESSAGE } from '../limits.js';
+import { AppleHomeError, Closed, ProtocolError, Refused, Unreachable, fromSocketError } from '../errors.js';
+import { loggerOf, type Logger } from '../logger.js';
+import { toJson, type Recorder } from '../record.js';
 import type { HAPCredentials } from '../auth/types.js';
 
-
-/** Largest request ID an Apple TV echoes unchanged (one-byte OPACK integers are signed). */
+/** Largest request ID a box echoes unchanged (one-byte OPACK integers are signed). */
 const MAX_TRANSFER_ID = 127;
 /** How long a timed-out request ID stays reserved in case its reply arrives late. */
 const LATE_REPLY_WINDOW_MS = 30_000;
-
+/** How long the box has for each pair-verify message. */
+const VERIFY_TIMEOUT_MS = 5000;
 /**
- * Wrap content in the Companion envelope `{ _t, _c }`. Content that already has an envelope
- * key (`_t`, `_c` or `_x`) is a prebuilt envelope and is copied as-is, so callers that built
- * the envelope themselves keep working. Companion content keys never use these names.
+ * A box that drops a session while asleep says nothing; with TCP keepalive after this much
+ * quiet, the first probe after the drop gets a reset.
  */
-function envelope(content: OpackDict, type: number): OpackDict {
-  if (content.has('_t') || content.has('_c') || content.has('_x')) return new Map(content);
-  return new Map<OpackValue, OpackValue>([['_t', type], ['_c', content]]);
+const KEEPALIVE_IDLE_MS = 10_000;
+
+/** An unsolicited message from the box. */
+export interface CompanionEvent {
+  /** Its name (`_i`), such as `SystemStatus` or `_iMC`. */
+  identifier: string | undefined;
+  /** The whole message; its content is under `_c`. */
+  data: OpackDict;
 }
 
-/**
- * An authenticated, encrypted Companion link to one Apple TV.
- * Emits `event` ({ identifier, data }) for unsolicited messages, plus `error` (when observed) and `close`.
- */
-export class CompanionConnection extends EventEmitter {
-  private socket: Socket | undefined;
+/** What a Companion link needs of its connection; tests replay recordings through it. */
+export interface CompanionChannel {
+  /** Send a request and resolve with the whole reply. @throws Refused on an `_em` reply */
+  sendRequest(identifier: string, content: OpackDict, timeoutMs?: number): Promise<OpackDict>;
+  /** Send a message that gets no reply. */
+  sendMessage(identifier: string, content: OpackDict): void;
+  on(event: 'event', listener: (event: CompanionEvent) => void): this;
+  /** The connection ended; `error` says why where it wasn't closed on this side. */
+  on(event: 'close', listener: (error?: Error) => void): this;
+  close(): void;
+}
+
+/** Content as the envelope `{ _t, _c }`. */
+const envelope = (content: OpackDict, type: number): OpackDict => new Map<OpackValue, OpackValue>([['_t', type], ['_c', content]]);
+
+export interface CompanionConnectionOptions {
+  logger?: Logger;
+  recorder?: Recorder;
+}
+
+/** An authenticated, encrypted Companion connection to one box. */
+export class CompanionConnection extends EventEmitter implements CompanionChannel {
+  private socket?: Socket;
   private closed = false;
   private connecting = false;
   private setupAbort?: AbortController;
-  private session: CompanionSession | undefined;
+  private session?: CompanionSession;
   private buffer: Buffer = Buffer.alloc(0);
-  // A real TV may treat transaction zero as unacknowledged traffic.
+  // A box may treat transaction zero as unacknowledged traffic.
   private transferId = 1;
-  // Request IDs that timed out; reserved until the late reply arrives or the window passes.
   private timedOutIds = new Map<number, NodeJS.Timeout>();
-  /** Requests awaiting a `_t: 3` reply, keyed by their `_x` ID. */
-  private pendingRequests = new Map<number, {
-    resolve: (value: OpackDict) => void;
-    reject: (error: Error) => void;
-  }>();
+  private pendingRequests = new Map<number, { resolve: (value: OpackDict) => void; reject: (error: Error) => void }>();
+  private frameWaiter?: { type: FrameType; resolve: (frame: Frame) => void; reject: (error: Error) => void };
+  private readonly log: Required<Logger>;
+  private readonly recorder?: Recorder;
+  private started?: number;
 
   constructor(
-    private host: string,
-    private port: number,
-    private credentials: HAPCredentials,
+    private readonly host: string,
+    private readonly port: number,
+    private readonly credentials: HAPCredentials,
+    options: CompanionConnectionOptions = {},
   ) {
     super();
+    this.log = loggerOf(options.logger);
+    this.recorder = options.recorder;
   }
 
   /**
-   * Open the TCP socket and run pair-verify; resolves once traffic is encrypted.
-   * Concurrent connect calls reject; await canceled setup before reusing this instance.
-   * @throws on cancellation, socket errors, a bad server signature, or a frame timeout
+   * Open the connection and run pair-verify; resolves once messages are encrypted.
+   * @throws PairingLost where the box doesn't know these keys, Unreachable, ProtocolError or Closed
    */
   async connect(): Promise<void> {
     if (this.connecting || this.socket) throw new Error('Companion already connected');
@@ -78,291 +95,155 @@ export class CompanionConnection extends EventEmitter {
     this.closed = false;
     this.setupAbort = new AbortController();
     try {
-      await this.openSocket();
+      const socket = await connectSocket(this.host, this.port, undefined, this.setupAbort.signal);
+      if (this.closed) { socket.destroy(); throw new Closed('Closed while connecting'); }
+      this.socket = socket;
+      socket.setKeepAlive(true, KEEPALIVE_IDLE_MS);
+      socket.on('error', err => { if (this.socket === socket) this.fail(fromSocketError(err)); });
+      socket.on('close', () => { if (this.socket === socket) this.fail(new Unreachable('The box closed the Companion connection')); });
+      socket.on('data', (data: Buffer) => this.onData(data));
       await this.pairVerify();
-      if (this.closed) throw new Error('Companion closed during setup');
-    } catch (err) {
+      if (this.closed) throw new Closed('Closed while connecting');
+      this.log.debug('Companion connected', { host: this.host, port: this.port });
+    } catch (error) {
       this.close();
-      throw err;
+      throw error;
     } finally {
       this.connecting = false;
     }
   }
 
-  /** Connect the socket (Nagle off, 5 s timeout) and wire its events; later errors are re-emitted as `error`. */
-  private async openSocket(): Promise<void> {
-    const socket = await connectSocket(this.host, this.port, 5000, this.setupAbort?.signal);
-    if (this.closed) { socket.destroy(); throw new Error('Companion closed during setup'); }
-    this.socket = socket;
-    socket.on('error', err => { if (this.socket === socket) this.fail(err); });
-    socket.on('close', () => { if (this.socket === socket) this.close(); });
-    socket.on('end', () => { if (this.socket === socket) this.close(); });
-    this.socket.on('data', (data: Buffer) => this.onData(data));
-  }
-
-  /** Send TLV pairing data wrapped in OPACK `{ _pd: tlvBytes, ...extraFields }`, unencrypted. */
-  private sendPairingData(
-    frameType: FrameType,
-    tlvData: Buffer,
-    extraFields?: Map<OpackValue, OpackValue>,
-  ): void {
-    const opackPayload = new Map<OpackValue, OpackValue>([
-      ['_pd', tlvData],
-    ]);
-    if (extraFields) {
-      for (const [k, v] of extraFields) {
-        opackPayload.set(k, v);
-      }
-    }
-    this.writeRaw(encodeFrame(frameType, opackEncode(opackPayload)));
-  }
-
-  /**
-   * Wait for a frame of `frameType` and return its `_pd` TLV bytes.
-   * @throws if the payload is not an OPACK dict or lacks `_pd`, or on frame timeout
-   */
-  private async receivePairingData(frameType: FrameType): Promise<Buffer> {
-    const frame = await this.waitForFrame(frameType);
-    const decoded = opackDecode(frame.payload);
-    if (!(decoded instanceof Map)) {
-      throw new Error('Companion PV: expected OPACK dict response');
-    }
-    const pd = (decoded as OpackDict).get('_pd');
-    if (!Buffer.isBuffer(pd)) {
-      throw new Error('Companion PV: response missing _pd data');
-    }
-    return pd;
-  }
-
-  /**
-   * Run the four-message pair-verify exchange (M1-M4): ECDH on ephemeral X25519 keys,
-   * mutual Ed25519 signatures with the long-term keys, then derive the session keys.
-   */
   private async pairVerify(): Promise<void> {
-    // Generate ephemeral X25519 keypair
-    const { publicKey, privateKey } = generateKeyPairSync('x25519');
-    const ephemeralPubRaw = Buffer.from(
-      publicKey.export({ type: 'spki', format: 'der' }).subarray(-32),
-    );
-
-    // M1: Send our ephemeral public key (PV_Start for first message)
-    const m1 = tlvEncode({
-      [TlvTag.SeqNo]: Buffer.from([0x01]),
-      [TlvTag.PublicKey]: ephemeralPubRaw,
-    });
-    // Register before writing: a write failure or immediate reply must settle this waiter.
-    const m2Response = this.receivePairingData(FrameType.PV_Next);
-    try { this.sendPairingData(FrameType.PV_Start, m1, new Map([['_auTy', 4]])); }
-    catch (err) { this.fail(err); }
-    const m2Data = await m2Response;
-    const m2 = tlvDecode(m2Data);
-
-    const serverEphemeralPub = m2[TlvTag.PublicKey];
-    const m2Encrypted = m2[TlvTag.EncryptedData];
-    if (!serverEphemeralPub || !m2Encrypted) {
-      const error = m2[TlvTag.Error];
-      throw new Error(`Companion PV M2 missing data (error=${error ? error[0] : 'none'})`);
-    }
-
-    // Compute shared secret
-    const serverEphKeyObj = x25519PublicKeyFromRaw(serverEphemeralPub);
-    const sharedSecret = diffieHellman({
-      privateKey,
-      publicKey: serverEphKeyObj,
-    });
-
-    // Derive session key
-    const sessionKey = await hkdfSha512(
-      Buffer.from(sharedSecret),
-      'Pair-Verify-Encrypt-Salt',
-      'Pair-Verify-Encrypt-Info',
-      32,
-    );
-
-    // Decrypt M2 to verify server
-    const m2Nonce = Buffer.alloc(12, 0);
-    m2Nonce.write('PV-Msg02', 4);
-    const m2Ciphertext = m2Encrypted.subarray(0, m2Encrypted.length - 16);
-    const m2Tag = m2Encrypted.subarray(m2Encrypted.length - 16);
-    const decrypted = decryptChaCha20(sessionKey, m2Nonce, m2Ciphertext, m2Tag, Buffer.alloc(0));
-    const serverInfo = tlvDecode(decrypted);
-
-    const serverIdentifier = serverInfo[TlvTag.Identifier];
-    const serverSignature = serverInfo[TlvTag.Signature];
-    if (!serverIdentifier || !serverSignature) {
-      throw new Error('Companion PV M2 decrypted data missing Identifier or Signature');
-    }
-
-    // Verify server signature
-    const serverSignedData = Buffer.concat([
-      serverEphemeralPub,
-      serverIdentifier,
-      ephemeralPubRaw,
-    ]);
-    const serverLTPKObj = ed25519PublicKeyFromRaw(this.credentials.serverLTPK);
-    const valid = cryptoVerify(null, serverSignedData, serverLTPKObj, serverSignature);
-    if (!valid) {
-      throw new Error('Companion server signature verification failed');
-    }
-
-    // M3: Sign our proof and encrypt (PV_Next for subsequent messages)
-    const clientSignedData = Buffer.concat([
-      ephemeralPubRaw,
-      Buffer.from(this.credentials.clientId),
-      serverEphemeralPub,
-    ]);
-    const clientPrivKey = ed25519PrivateKeyFromSeed(this.credentials.clientLTSK);
-    const clientSignature = sign(null, clientSignedData, clientPrivKey);
-
-    const subTlv = tlvEncode({
-      [TlvTag.Identifier]: Buffer.from(this.credentials.clientId),
-      [TlvTag.Signature]: clientSignature,
-    });
-
-    const m3Nonce = Buffer.alloc(12, 0);
-    m3Nonce.write('PV-Msg03', 4);
-    const { ciphertext, tag } = encryptChaCha20(sessionKey, m3Nonce, subTlv, Buffer.alloc(0));
-    const encryptedData = Buffer.concat([ciphertext, tag]);
-
-    const m3 = tlvEncode({
-      [TlvTag.SeqNo]: Buffer.from([0x03]),
-      [TlvTag.EncryptedData]: encryptedData,
-    });
-    if (this.closed) throw new Error('Companion closed during setup');
-    const m4Response = this.receivePairingData(FrameType.PV_Next);
-    try { this.sendPairingData(FrameType.PV_Next, m3); }
-    catch (err) { this.fail(err); }
-    const m4Data = await m4Response;
-    const m4 = tlvDecode(m4Data);
-    const m4Error = m4[TlvTag.Error];
-    if (m4Error && m4Error[0] !== 0) {
-      throw new Error(`Companion pair-verify M4 error: ${m4Error[0]}`);
-    }
-
-    // Derive encryption keys using Companion-specific HKDF strings
-    const outputKey = await hkdfSha512(
-      Buffer.from(sharedSecret),
-      '',
-      'ClientEncrypt-main',
-      32,
-    );
-    const inputKey = await hkdfSha512(
-      Buffer.from(sharedSecret),
-      '',
-      'ServerEncrypt-main',
-      32,
-    );
-
-    if (this.closed) throw new Error('Companion closed during setup');
+    const exchange = new VerifyExchange(this.credentials);
+    const m2 = this.pairingReply();
+    this.writePairing(FrameType.PV_Start, exchange.m1(), new Map([['_auTy', 4]]));
+    const m3 = await exchange.m3(await m2);
+    if (this.closed) throw new Closed('Closed while connecting');
+    const m4 = this.pairingReply();
+    this.writePairing(FrameType.PV_Next, m3);
+    const secret = exchange.m4(await m4);
+    const outputKey = await hkdfSha512(secret, '', 'ClientEncrypt-main', 32);
+    const inputKey = await hkdfSha512(secret, '', 'ServerEncrypt-main', 32);
+    if (this.closed) throw new Closed('Closed while connecting');
     this.session = new CompanionSession(outputKey, inputKey);
+    // Frames that came with M4 are encrypted ones.
+    if (this.buffer.length > 0) this.processEncryptedFrames();
+  }
+
+  /** Send HAP data as `{ _pd, ...extra }`, unencrypted. */
+  private writePairing(type: FrameType, tlv: Buffer, extra?: Map<OpackValue, OpackValue>): void {
+    const payload = new Map<OpackValue, OpackValue>([['_pd', tlv], ...(extra ?? [])]);
+    this.writeRaw(encodeFrame(type, opackEncode(payload)));
+  }
+
+  /** The `_pd` of the next PV_Next frame; register before writing, so a fast reply isn't missed. */
+  private async pairingReply(): Promise<Buffer> {
+    const frame = await new Promise<Frame>((resolve, reject) => {
+      if (this.closed) { reject(new Closed('Closed while connecting')); return; }
+      const timer = setTimeout(() => {
+        this.frameWaiter = undefined;
+        reject(new Unreachable("The box didn't answer pair-verify in time"));
+      }, VERIFY_TIMEOUT_MS);
+      this.frameWaiter = {
+        type: FrameType.PV_Next,
+        resolve: frame => { clearTimeout(timer); resolve(frame); },
+        reject: error => { clearTimeout(timer); reject(error); },
+      };
+      this.processRawFrames();
+    });
+    let decoded: OpackValue;
+    try {
+      decoded = opackDecode(frame.payload);
+    } catch (cause) {
+      throw new ProtocolError("A pair-verify frame isn't OPACK", { cause });
+    }
+    const data = decoded instanceof Map ? decoded.get('_pd') : undefined;
+    if (!Buffer.isBuffer(data)) throw new ProtocolError('A pair-verify frame has no pairing data');
+    return data;
   }
 
   /**
-   * Send an OPACK request and wait for a correlated response.
-   * Bare content is wrapped as `{ _i, _t: 2, _c: content, _x }`; content that already has
-   * `_t`, `_c` or `_x` is treated as a prebuilt envelope; `_i` is set and `_x` is overwritten.
-   * @returns the whole reply dict (envelope included), not just its `_c`
-   * @throws if not connected or no request ID is free; rejects on timeout, close(), or an `_em` error reply
+   * Send a request, `{ _i, _t: 2, _c, _x }`, and resolve with the whole reply.
+   * @throws Refused on an `_em` reply, Unreachable on a timeout or a dropped connection, Closed
    */
-  async sendRequest(
-    identifier: string,
-    content: OpackDict,
-    timeoutMs = 5000,
-  ): Promise<OpackDict> {
-    if (!this.session || !this.socket) {
-      throw new Error('Companion not connected');
-    }
-
+  sendRequest(identifier: string, content: OpackDict, timeoutMs = 5000): Promise<OpackDict> {
+    if (!this.session || !this.socket) return Promise.reject(new Closed('Companion not connected'));
     const tid = this.nextTransferId();
-    if (tid === undefined) throw new Error('Companion has no free request ID');
+    if (tid === undefined) return Promise.reject(new Unreachable('Companion has no free request ID: the box answers nothing'));
     const message = envelope(content, 2);
     message.set('_i', identifier);
     message.set('_x', tid);
-
-    const payload = opackEncode(message);
-    const encrypted = this.session.encrypt(FrameType.E_OPACK, payload);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pendingRequests.delete(tid);
-        // Keep the ID out of rotation so a late reply cannot resolve a newer request.
+        // Keep the ID out of rotation so a late reply can't resolve a newer request.
         const release = setTimeout(() => this.timedOutIds.delete(tid), LATE_REPLY_WINDOW_MS);
         release.unref();
         this.timedOutIds.set(tid, release);
-        reject(new Error(`Companion request timeout: ${identifier}`));
+        reject(new Unreachable(`The box didn't answer ${identifier} in time`));
       }, timeoutMs);
-
       this.pendingRequests.set(tid, {
-        resolve: (value) => {
+        resolve: reply => {
           clearTimeout(timer);
-          // Reject on `_em`; resolving it would report a refused request as an empty result.
-          if (value.has('_em')) reject(new Error(`Companion ${identifier} failed: ${value.get('_em')}`));
-          else resolve(value);
+          if (reply.has('_em')) reject(new Refused(`The box refused ${identifier}: ${String(reply.get('_em'))}`));
+          else resolve(reply);
         },
-        reject: (err) => {
-          clearTimeout(timer);
-          reject(err);
-        },
+        reject: error => { clearTimeout(timer); reject(error); },
       });
-      try { this.writeRaw(encrypted); }
-      catch (err) { this.fail(err); }
+      this.writeMessage(message);
     });
   }
 
+  /** Send an event, `{ _i, _t: 1, _c, _x }`, which gets no reply. */
+  sendMessage(identifier: string, content: OpackDict): void {
+    if (!this.session || !this.socket) throw new Closed('Companion not connected');
+    const message = envelope(content, 1);
+    message.set('_i', identifier);
+    message.set('_x', this.nextTransferId() ?? this.transferId);
+    this.writeMessage(message);
+  }
+
   /**
-   * Apple TVs read one-byte OPACK integers as signed, so an ID from 128 to 255 comes back
-   * changed (255 returns as -1) and its reply never matches. Keep IDs in 1..127, skipping
-   * any still awaiting a reply or reserved after a timeout.
+   * Boxes read one-byte OPACK integers as signed, so an ID from 128 to 255 comes back changed
+   * and its reply never matches. Keep IDs in 1..127, skipping any still in use.
    */
   private nextTransferId(): number | undefined {
     for (let attempt = 0; attempt < MAX_TRANSFER_ID; attempt++) {
       const id = this.transferId;
       this.transferId = id >= MAX_TRANSFER_ID ? 1 : id + 1;
-      if (!this.isIdInUse(id)) return id;
+      if (!this.pendingRequests.has(id) && !this.timedOutIds.has(id)) return id;
     }
     return undefined;
   }
 
-  /** Whether `id` is awaiting a reply or reserved after a timeout. */
-  private isIdInUse(id: OpackValue): boolean {
-    return typeof id === 'number' && (this.pendingRequests.has(id) || this.timedOutIds.has(id));
+  private writeMessage(message: OpackDict): void {
+    this.record('out', message);
+    try {
+      this.writeRaw(this.session!.encrypt(FrameType.E_OPACK, opackEncode(message)));
+    } catch (error) {
+      this.fail(fromSocketError(error));
+    }
   }
 
-  /**
-   * Send an OPACK message without waiting for a response. Bare content is wrapped as an
-   * event, `{ _i, _t: 1, _c: content, _x }`, unless it already has `_t`, `_c` or `_x`.
-   * It shares the request ID counter; when every ID is in use it reuses one rather than
-   * throwing, since no reply is awaited.
-   * @throws if not connected, or if a prebuilt `_x` belongs to an outstanding request
-   */
-  sendMessage(identifier: string, content: OpackDict): void {
-    if (!this.session || !this.socket) {
-      throw new Error('Companion not connected');
-    }
-
-    const message = envelope(content, 1);
-    message.set('_i', identifier);
-    if (!message.has('_x')) {
-      message.set('_x', this.nextTransferId() ?? this.transferId);
-    } else if (this.isIdInUse(message.get('_x')!)) {
-      throw new Error(`Companion _x ${message.get('_x')} is in use by a pending request`);
-    }
-    const payload = opackEncode(message);
-    const encrypted = this.session.encrypt(FrameType.E_OPACK, payload);
-    this.writeRaw(encrypted);
+  /** End the connection on this side. Idempotent; emits `close` without an error once it had a socket. */
+  close(): void {
+    this.shutDown(new Closed('Companion closed'), undefined);
   }
 
-  /** Cancel TCP/setup, reject pending work, and destroy the socket.
-   * Idempotent; emits close for partial setup once a socket was installed, even before connect resolves.
-   */
-  close(reason = new Error('Connection closed')): void {
+  /** End the connection for a reason from the box or the network; `close` carries it. */
+  private fail(error: unknown): void {
+    const reason = error instanceof Error ? error : new Error(String(error));
+    this.shutDown(reason, reason);
+  }
+
+  private shutDown(reason: Error, reported: Error | undefined): void {
     if (this.closed) return;
     this.closed = true;
     this.setupAbort?.abort();
     const hadSocket = !!this.socket;
-    for (const entry of this.pendingFrameResolvers.splice(0)) entry.reject(reason);
-    for (const [, pending] of this.pendingRequests) {
-      pending.reject(reason);
-    }
+    this.frameWaiter?.reject(reason);
+    this.frameWaiter = undefined;
+    for (const pending of this.pendingRequests.values()) pending.reject(reason);
     this.pendingRequests.clear();
     for (const timer of this.timedOutIds.values()) clearTimeout(timer);
     this.timedOutIds.clear();
@@ -370,150 +251,94 @@ export class CompanionConnection extends EventEmitter {
     this.socket = undefined;
     this.session = undefined;
     this.buffer = Buffer.alloc(0);
-    if (hadSocket) this.emit('close');
+    if (reported) this.log.debug('Companion connection ended', { reason: reported.message });
+    if (hadSocket) this.emit('close', reported);
   }
 
-  /** Terminate a failed transport and notify observers after pending work has settled. */
-  private fail(cause: unknown): void {
-    if (this.closed) return;
-    const err = cause instanceof Error ? cause : new Error(String(cause));
-    this.close(err);
-    if (this.listenerCount('error')) this.emit('error', err);
-  }
-
-  /** Write bytes as-is; write errors terminate the connection and reject pending work; synchronous errors also throw. */
   private writeRaw(data: Buffer): void {
-    if (!this.socket) throw new Error('Companion not connected');
     const socket = this.socket;
-    try { socket.write(data, err => { if (err && this.socket === socket) this.fail(err); }); }
-    catch (err) { this.fail(err); throw err; }
+    if (!socket) throw new Closed('Companion not connected');
+    socket.write(data, err => { if (err && this.socket === socket) this.fail(fromSocketError(err)); });
   }
 
-  /** Buffer socket data and route it to the plaintext or encrypted frame handler. */
   private onData(data: Buffer): void {
     if (this.closed) return;
-    this.buffer = Buffer.concat([this.buffer, data]);
-
-    if (!this.session) {
-      // Before encryption is established, buffer raw frames for waitForFrame
-      this.processRawFrames();
-    } else {
-      this.processEncryptedFrames();
+    this.buffer = this.buffer.length ? Buffer.concat([this.buffer, data]) : data;
+    try {
+      if (this.session) this.processEncryptedFrames();
+      else this.processRawFrames();
+    } catch (error) {
+      this.fail(error instanceof AppleHomeError ? error : new ProtocolError('Unreadable Companion data', { cause: error }));
     }
   }
 
-  // --- Pre-encryption frame handling (pair-verify) ---
-
-  /** Pair-verify waiters, each matched to the first arriving frame of its type. */
-  private pendingFrameResolvers: Array<{
-    type: FrameType;
-    resolve: (frame: Frame) => void;
-    reject: (err: Error) => void;
-  }> = [];
-
-  /**
-   * Resolve with the next frame of `type`. Frames that arrive with no matching waiter
-   * are dropped, so the waiter must be registered before the reply can arrive.
-   */
-  private waitForFrame(type: FrameType, timeoutMs = 5000): Promise<Frame> {
-    return new Promise((resolve, reject) => {
-      const entry = {
-        type,
-        reject: (err: Error): void => { clearTimeout(timer); reject(err); },
-        resolve: (frame: Frame): void => {
-          clearTimeout(timer);
-          resolve(frame);
-        },
-      };
-
-      const timer = setTimeout(() => {
-        const idx = this.pendingFrameResolvers.indexOf(entry);
-        if (idx >= 0) this.pendingFrameResolvers.splice(idx, 1);
-        reject(new Error(`Timeout waiting for frame type ${type}`));
-      }, timeoutMs);
-
-      this.pendingFrameResolvers.push(entry);
-
-      // Try to process any already-buffered data
-      this.processRawFrames();
-    });
-  }
-
-  /** Parse buffered plaintext frames and hand each to a waiter of the same type, if any. */
+  /** Before encryption: hand PV_Next frames to pair-verify; drop the rest. */
   private processRawFrames(): void {
-    const { frames, remainder } = parseFrames(this.buffer);
+    const { frames, remainder } = parseFrames(this.buffer, MAX_PAIRING_MESSAGE);
     this.buffer = remainder;
-
     for (const frame of frames) {
-      const idx = this.pendingFrameResolvers.findIndex((r) => r.type === frame.type);
-      if (idx >= 0) {
-        const resolver = this.pendingFrameResolvers.splice(idx, 1)[0];
-        resolver.resolve(frame);
+      const waiter = this.frameWaiter;
+      if (waiter && waiter.type === frame.type) {
+        this.frameWaiter = undefined;
+        waiter.resolve(frame);
       }
     }
   }
 
-  // --- Post-encryption frame handling ---
-
-  /**
-   * Decrypt and dispatch every complete frame in the buffer. A decrypt or decode failure
-   * terminates the connection and rejects pending work. The frame type byte is not checked.
-   */
+  /** Decrypt and dispatch every complete frame; a frame that fails ends the connection. */
   private processEncryptedFrames(): void {
-    // Encrypted frames: 4-byte header + ciphertext + 16-byte tag.
-    // The header length already includes the authentication tag.
-    while (this.buffer.length >= 4) {
-      const payloadLen = this.buffer.readUIntBE(1, 3);
-      const totalLen = 4 + payloadLen;
-
-      if (this.buffer.length < totalLen) break;
-
+    // A frame is a 4-byte header and ciphertext with its 16-byte tag, which the length counts.
+    while (this.buffer.length >= 4 && this.session) {
+      const length = this.buffer.readUIntBE(1, 3);
+      if (length > MAX_COMPANION_FRAME) throw new ProtocolError(`A Companion frame of ${length} bytes is over the limit`);
+      if (this.buffer.length < 4 + length) break;
       const header = this.buffer.subarray(0, 4);
-      const encryptedPayload = this.buffer.subarray(4, totalLen);
-      // A view, not a copy: copying the tail per frame is O(n²) for a chunk of many frames.
-      this.buffer = this.buffer.subarray(totalLen);
-
+      const payload = this.buffer.subarray(4, 4 + length);
+      this.buffer = this.buffer.subarray(4 + length);
       // Companion leaves empty frames unencrypted; decrypting one would consume a nonce.
-      if (payloadLen === 0) continue;
-
+      if (length === 0) continue;
+      if (length < 16) throw new ProtocolError('A Companion frame is shorter than its tag');
+      let message: OpackValue;
       try {
-        const plaintext = this.session!.decrypt(header, encryptedPayload);
-        const decoded = opackDecode(plaintext);
-        this.handleMessage(decoded);
-      } catch (e) {
-        this.fail(new Error(`Companion decrypt error: ${e}`));
+        message = opackDecode(this.session.decrypt(header, payload));
+      } catch (cause) {
+        throw new ProtocolError("A Companion frame didn't decrypt or decode", { cause });
+      }
+      this.handleMessage(message);
+    }
+  }
+
+  /** A `_t: 3` reply resolves its request or frees a timed-out ID; any other dictionary is an event. */
+  private handleMessage(value: OpackValue): void {
+    if (!(value instanceof Map)) return;
+    this.record('in', value);
+    const transferId = value.get('_x');
+    if (value.get('_t') === 3 && typeof transferId === 'number') {
+      const pending = this.pendingRequests.get(transferId);
+      if (pending) {
+        this.pendingRequests.delete(transferId);
+        pending.resolve(value);
+        return;
+      }
+      const late = this.timedOutIds.get(transferId);
+      if (late) {
+        clearTimeout(late);
+        this.timedOutIds.delete(transferId);
         return;
       }
     }
+    const identifier = value.get('_i');
+    this.emit('event', { identifier: typeof identifier === 'string' ? identifier : undefined, data: value } satisfies CompanionEvent);
   }
 
-  /**
-   * Route a decrypted message: a `_t: 3` reply resolves its pending request or frees a
-   * timed-out ID; anything else (non-dicts are ignored) is emitted as `event`.
-   */
-  private handleMessage(value: OpackValue): void {
-    if (!(value instanceof Map)) return;
-
-    const dict = value as OpackDict;
-    const transferId = dict.get('_x');
-    const identifier = dict.get('_i');
-
-    // Check if this is a response to a pending request
-    if (dict.get('_t') === 3 && typeof transferId === 'number' && this.pendingRequests.has(transferId)) {
-      const pending = this.pendingRequests.get(transferId)!;
-      this.pendingRequests.delete(transferId);
-      pending.resolve(dict);
-      return;
+  private record(direction: 'in' | 'out', message: OpackDict): void {
+    if (!this.recorder) return;
+    const now = Date.now();
+    this.started ??= now;
+    try {
+      this.recorder({ channel: 'companion', direction, at: now - this.started, message: toJson(message) });
+    } catch {
+      // A recorder that throws loses its entry, not the connection.
     }
-
-    // A late reply to a timed-out request frees its ID; it resolves nothing.
-    if (dict.get('_t') === 3 && typeof transferId === 'number' && this.timedOutIds.has(transferId)) {
-      clearTimeout(this.timedOutIds.get(transferId));
-      this.timedOutIds.delete(transferId);
-      return;
-    }
-
-    // Otherwise it's an unsolicited event
-    this.emit('event', { identifier, data: dict });
   }
 }

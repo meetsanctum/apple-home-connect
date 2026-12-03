@@ -1,0 +1,69 @@
+/**
+ * The errors this library throws. Each says what happened in terms a caller can act on, and
+ * keeps the lower-level error it came from as its `cause`.
+ */
+
+/** Base class of every error this library throws on purpose. */
+export class AppleHomeError extends Error {
+  override name = 'AppleHomeError';
+}
+
+/** The code didn't match the one the box showed. */
+export class WrongCode extends AppleHomeError {
+  override name = 'WrongCode';
+}
+
+/** The box took the code off its screen before it was entered; start the pairing again. */
+export class CodeExpired extends AppleHomeError {
+  override name = 'CodeExpired';
+}
+
+/** The box refused to pair at all, as its AirPlay or HomeKit access settings decide. */
+export class NotAllowed extends AppleHomeError {
+  override name = 'NotAllowed';
+}
+
+/** The box no longer knows these keys: it was reset, or the pairing was removed on it. Pair again. */
+export class PairingLost extends AppleHomeError {
+  override name = 'PairingLost';
+}
+
+/** The box couldn't be reached, didn't answer in time, or the connection to it dropped. */
+export class Unreachable extends AppleHomeError {
+  override name = 'Unreachable';
+}
+
+/** The box went to sleep while the connection was being set up. */
+export class Sleeping extends AppleHomeError {
+  override name = 'Sleeping';
+}
+
+/** The box answered a request with an error, such as a command the playing app won't take now. */
+export class Refused extends AppleHomeError {
+  override name = 'Refused';
+}
+
+/** The box sent something this library can't read or that breaks one of its limits. */
+export class ProtocolError extends AppleHomeError {
+  override name = 'ProtocolError';
+}
+
+/** The connection was closed on this side before the request finished. */
+export class Closed extends AppleHomeError {
+  override name = 'Closed';
+}
+
+const unreachableCodes = new Set([
+  'ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'EHOSTUNREACH', 'EHOSTDOWN', 'ENETUNREACH',
+  'ENETDOWN', 'ETIMEDOUT', 'EPIPE', 'EADDRNOTAVAIL',
+]);
+
+/** A socket's error as Unreachable where it is one; anything else as it came. */
+export function fromSocketError(error: unknown): unknown {
+  if (error instanceof AppleHomeError) return error;
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  if (code !== undefined && unreachableCodes.has(code)) {
+    return new Unreachable(`${code}: the box can't be reached`, { cause: error });
+  }
+  return error;
+}

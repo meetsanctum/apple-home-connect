@@ -1,0 +1,149 @@
+/** A box's player over MRP: what plays, its power as each session hears it, and playback. */
+import { EventEmitter } from 'node:events';
+import { MRPMessage, MessageType, ConnectionState, MRP_ERROR_NO_NOW_PLAYING_CLIENT, PLAYER_STATE_FIELDS } from './messages.js';
+import { PlayerState as PlayerModel, carriesState, DEFAULT_PLAYER } from './player-state.js';
+import { MrpRefused, type MrpSession } from './session.js';
+import { nothingPlaying, pictureTypeOf, playingOf } from './playing.js';
+import { Command } from '../supported-command.js';
+import { NowPlayingInfo } from '../now-playing-info.js';
+import { Closed, ProtocolError, Refused, Sleeping } from '../errors.js';
+import type { ProtocolMessage } from './types.js';
+import type { Picture, Player, PlayerClose, PlayerCommand, PlayerRequest, Playing, Power } from '../types.js';
+
+/** Each command's MRP id. */
+const COMMANDS: Record<PlayerCommand, Command> = {
+  play: Command.Play,
+  pause: Command.Pause,
+  stop: Command.Stop,
+  next: Command.NextTrack,
+  previous: Command.PreviousTrack,
+  seek: Command.SeekToPlaybackPosition,
+};
+
+/** The picture size a player asks for by default. */
+const PICTURE_SIZE = 600;
+/** The largest picture a player hands on. */
+const MAX_PICTURE = 4 * 1024 * 1024;
+/** How long the box has to send the playing item's picture or state. */
+const QUEUE_TIMEOUT_MS = 10_000;
+
+export class MrpPlayer extends EventEmitter implements Player {
+  power: Power = 'unknown';
+  playing: Playing = nothingPlaying;
+  private model = new PlayerModel();
+  private info = new NowPlayingInfo({ hasPlayback: false }, {});
+  private ended: PlayerClose | null = null;
+
+  constructor(private readonly session: MrpSession) {
+    super();
+    session.on('message', (message: ProtocolMessage) => this.onMessage(message));
+    session.on('close', () => this.end('closed'));
+  }
+
+  /**
+   * Hand over the session once it has said what plays.
+   * @throws Sleeping where the box went to sleep meanwhile, Unreachable, Closed
+   */
+  async start(): Promise<void> {
+    try {
+      await this.session.start();
+      await this.fetchPlaying();
+    } catch (error) {
+      if (this.ended === 'sleep') throw new Sleeping('The box went to sleep while the player was opening', { cause: error });
+      throw error;
+    }
+    if (this.ended === 'sleep') throw new Sleeping('The box went to sleep while the player was opening');
+    if (this.ended) throw new Closed('The player closed while opening');
+  }
+
+  /**
+   * What plays, from the routing the box pushed or else from a queue request; a box with no app
+   * playing answers that with an error, which says nothing plays.
+   */
+  private async fetchPlaying(): Promise<void> {
+    if (this.model.hasSelectedSnapshot) return;
+    let reply: ProtocolMessage;
+    try {
+      reply = await this.session.request(MRPMessage.playbackQueueRequest(), MessageType.SetState, QUEUE_TIMEOUT_MS);
+    } catch (error) {
+      if (error instanceof MrpRefused && error.errorCode === MRP_ERROR_NO_NOW_PLAYING_CLIENT) return;
+      throw error;
+    }
+    if (this.model.routingSelected) return;
+    const state = reply['.setStateMessage'];
+    const path = state?.playerPath;
+    const matches = this.info.appBundleIdentifier === (path?.client?.bundleIdentifier ?? '') &&
+      this.info.playerIdentifier === (path?.player?.identifier ?? DEFAULT_PLAYER);
+    if (!(state && carriesState(state) && matches && this.model.hasSnapshot)) {
+      throw new ProtocolError("The box's answer says nothing of its player");
+    }
+  }
+
+  private onMessage(message: ProtocolMessage): void {
+    if (this.ended) return;
+    const type = message.type;
+    if (type === MessageType.SetConnectionState && message['.setConnectionStateMessage']?.state === ConnectionState.Disconnected) {
+      this.end('sleep');
+      return;
+    }
+    let changed = false;
+    // DeviceInfo says how many devices are awake behind it: none while the box sleeps.
+    if (type === MessageType.DeviceInfo || type === MessageType.DeviceInfoUpdate) {
+      const count = message['.deviceInfoMessage']?.logicalDeviceCount;
+      if (typeof count === 'number') {
+        const power: Power = count > 0 ? 'on' : 'off';
+        if (power !== this.power) { this.power = power; changed = true; }
+      }
+    }
+    const field = type === undefined ? undefined : PLAYER_STATE_FIELDS[type as keyof typeof PLAYER_STATE_FIELDS];
+    const payload = field ? message[field] : undefined;
+    if (payload && this.model.update(type!, payload as Record<string, unknown>)) {
+      this.info = this.model.snapshot();
+      this.playing = playingOf(this.info);
+      changed = true;
+    }
+    if (changed) this.emit('change');
+  }
+
+  can(command: PlayerCommand): 'yes' | 'no' | 'unknown' {
+    const said = this.model.commands;
+    if (!said) return 'unknown';
+    return said.find(each => each.command === COMMANDS[command])?.enabled ? 'yes' : 'no';
+  }
+
+  async send(...[command, position]: PlayerRequest): Promise<void> {
+    if (this.ended) throw new Closed('The player is closed');
+    if (command === 'seek' && !(Number.isFinite(position) && position! >= 0)) throw new RangeError('A seek needs a position of 0 s or more');
+    const message = MRPMessage.sendCommand(COMMANDS[command], command === 'seek' ? { playbackPosition: position } : undefined);
+    const reply = await this.session.request(message, undefined);
+    // An absent result or field means no error.
+    const result = reply['.sendCommandResultMessage'];
+    const sendError = result?.sendError ?? 0;
+    if (sendError !== 0) throw new Refused(`The box refused ${command}: error ${sendError}, status ${result?.handlerReturnStatus ?? 0}`);
+  }
+
+  async picture(size = PICTURE_SIZE): Promise<Picture | null> {
+    if (this.ended) throw new Closed('The player is closed');
+    if (!(Number.isInteger(size) && size > 0 && size <= 4096)) throw new RangeError('A picture size is a whole number of pixels up to 4096');
+    const reply = await this.session.request(MRPMessage.playbackQueueRequest({ artworkWidth: size, artworkHeight: size }), MessageType.SetState, QUEUE_TIMEOUT_MS);
+    const item = reply['.setStateMessage']?.playbackQueue?.contentItems?.[0];
+    const data = item?.artworkData;
+    if (!(data instanceof Uint8Array) || data.byteLength === 0 || data.byteLength > MAX_PICTURE) return null;
+    const type = pictureTypeOf(data);
+    // A view of the reply's bytes, not a copy: the reply is dropped once this returns.
+    return type ? { type, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) } : null;
+  }
+
+  private end(reason: PlayerClose): void {
+    if (this.ended) return;
+    this.ended = reason;
+    this.session.close();
+    this.emit('close', reason);
+  }
+
+  close(): void {
+    if (this.ended) return;
+    this.ended = 'closed';
+    this.session.close();
+  }
+}

@@ -5,6 +5,8 @@
 
 import bplistCreator from 'bplist-creator';
 import { parseBuffer } from 'bplist-parser';
+import { MAX_DATA_FRAME } from '../limits.js';
+import { ProtocolError } from '../errors.js';
 
 /** Encode a non-negative integer (up to 2^32 - 1) as a protobuf-style unsigned varint. */
 export function encodeVarint(value: number): Buffer {
@@ -39,11 +41,11 @@ export function decodeVarint(buf: Buffer, offset = 0): { value: number; bytesRea
 
 /**
  * Read one varint-length-prefixed entry at `offset`. Returns null while the prefix or body is
- * incomplete; throws on a prefix over 4 bytes or a length over 16 MiB, which never complete.
+ * incomplete; throws on a prefix over 4 bytes or a length over a frame's limit, which never complete.
  */
 export function readLengthPrefixed(buf: Buffer, offset = 0): { data: Buffer; next: number } | null {
   const { value: size, bytesRead: prefix } = decodeVarint(buf, offset);
-  if (prefix > 4 || size > 16 * 1024 * 1024) throw new Error('MRP frame too large');
+  if (prefix > 4 || size > MAX_DATA_FRAME) throw new ProtocolError('An MRP message is over the limit');
   if (prefix === 0 || buf[offset + prefix - 1] & 0x80 || buf.length < offset + prefix + size) return null;
   return { data: buf.subarray(offset + prefix, offset + prefix + size), next: offset + prefix + size };
 }
@@ -129,14 +131,14 @@ export interface ParsedDataStreamFrame {
 
 /**
  * Parse one frame starting at `offset`. Returns null if the buffer does not yet hold the
- * whole frame; sizes smaller than the header or above 16 MiB throw. Plist parse errors are swallowed and reported as a frame with no protobufs.
+ * whole frame; sizes smaller than the header or above MAX_DATA_FRAME throw ProtocolError. Plist parse errors are swallowed and reported as a frame with no protobufs.
  */
 export function parseDataStreamFrame(buf: Buffer, offset = 0): ParsedDataStreamFrame | null {
   if (buf.length - offset < HEADER_SIZE) return null;
 
   const totalSize = buf.readUInt32BE(offset);
-  if (totalSize > 16 * 1024 * 1024) throw new Error('DataStream size limit exceeded');
-  if (totalSize < HEADER_SIZE) throw new Error(`DataStream size ${totalSize} is smaller than its header`);
+  if (totalSize > MAX_DATA_FRAME) throw new ProtocolError(`A DataStream frame of ${totalSize} bytes is over the limit`);
+  if (totalSize < HEADER_SIZE) throw new ProtocolError(`A DataStream frame of ${totalSize} bytes is smaller than its header`);
   if (buf.length - offset < totalSize) return null;
 
   const messageTypeStr = buf.subarray(offset + 4, offset + 8).toString('ascii');

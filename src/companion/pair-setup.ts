@@ -1,330 +1,168 @@
 /**
- * Companion protocol pair-setup: PIN-based SRP pairing that produces the long-term
- * credentials CompanionConnection later uses for pair-verify.
- * Same SRP flow as AirPlay pair-setup but over Companion frames (PS_Start/PS_Next).
- * Key difference from AirPlay: TLV pairing data is wrapped in OPACK dicts under
- * the `_pd` key, and frames use PS_Start for M1, PS_Next for all subsequent messages.
+ * Companion pair-setup: the code on the box's screen, over Companion frames. The HAP messages
+ * travel in OPACK dictionaries under `_pd`, M1 in a PS_Start frame and the rest in PS_Next.
  */
-
 import type { Socket } from 'node:net';
-import { connectSocket } from '../connection.js';
-import { generateKeyPairSync, sign, randomUUID } from 'node:crypto';
-import { TlvTag, tlvEncode, tlvDecode } from '../util/tlv.js';
-import { hkdfSha512, encryptChaCha20, decryptChaCha20, ed25519PrivateKeyFromSeed } from '../util/crypto.js';
-import { SRPClient } from '../auth/srp.js';
+import { connectSocket } from '../net.js';
+import { SetupExchange } from '../auth/setup.js';
 import { FrameType, encodeFrame, parseFrames, type Frame } from './framing.js';
-import { opackEncode, opackDecode, type OpackDict, type OpackValue } from './opack.js';
+import { opackEncode, opackDecode, type OpackValue } from './opack.js';
+import { MAX_PAIRING_MESSAGE, MAX_PAIRING_QUEUE_BYTES, MAX_PAIRING_QUEUE_FRAMES } from '../limits.js';
+import { AppleHomeError, Closed, CodeExpired, ProtocolError, Unreachable } from '../errors.js';
+import { loggerOf, type Logger } from '../logger.js';
 import type { HAPCredentials } from '../auth/types.js';
 
+/** How long the box has to answer each pairing message. */
+const REPLY_TIMEOUT_MS = 10_000;
 
 /**
- * One pair-setup attempt over its own TCP connection. Call start(), show the user the
- * PIN the Apple TV displays, then finish(pin). Generates a fresh client ID and Ed25519
- * long-term key pair per instance.
+ * One pair-setup over its own TCP connection: `start()` makes the box show a code, and
+ * `finish(code)` completes it. The connection stays open between the two while someone reads the
+ * code, so what the box may send meanwhile is held to a few frames.
  */
 export class CompanionPairSetup {
-  private socket: Socket | undefined;
-  /** Set when the TV closes the session; tvOS does so ~35 s after showing the PIN. */
-  private ended = false;
+  private socket?: Socket;
+  /** Why the connection ended before `finish`, if it did; tvOS ends it ~35 s after showing the code. */
+  private ended?: Error;
   private buffer: Buffer = Buffer.alloc(0);
-  private clientId: string;
-  private edPrivateKeyRaw: Buffer;
-  private edPublicKeyRaw: Buffer;
-  private srp = new SRPClient();
-  private sessionKey: Buffer | undefined;
-  private isFirstMessage = true;
-  /** `_x` value for the next outgoing pairing message; starts at 0. */
+  private readonly exchange: SetupExchange;
+  private sentFirst = false;
+  /** `_x` value for the next outgoing pairing message. */
   private xid = 0;
-  private salt: Buffer | undefined;
-  private serverPublicKey: Buffer | undefined;
-
-  /** Queued frames that arrived before anyone was waiting for them. */
-  private frameQueue: Frame[] = [];
-  /** Waiters for the next frame, served in FIFO order regardless of frame type. */
-  private pendingFrameResolvers: Array<(frame: Frame) => void> = [];
+  private m2?: Buffer;
+  private queue: Frame[] = [];
+  private queuedBytes = 0;
+  private waiter?: { resolve: (frame: Frame) => void; reject: (error: Error) => void };
+  private readonly log: Required<Logger>;
 
   constructor(
-    private host: string,
-    private port: number,
-    private options: {
-      /** Label the Apple TV lists for this pairing under Remote App and Devices. */
+    private readonly host: string,
+    private readonly port: number,
+    options: {
+      /** What the box lists this pairing as, under Remote App and Devices. */
       name?: string;
+      logger?: Logger;
     } = {},
   ) {
-    this.clientId = randomUUID();
-
-    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-    this.edPublicKeyRaw = Buffer.from(
-      publicKey.export({ type: 'spki', format: 'der' }).subarray(-32),
-    );
-    this.edPrivateKeyRaw = Buffer.from(
-      privateKey.export({ type: 'pkcs8', format: 'der' }).subarray(-32),
-    );
+    this.exchange = new SetupExchange(options.name);
+    this.log = loggerOf(options.logger);
   }
 
-  /**
-   * Open socket and send M1. The Apple TV should display the PIN after this.
-   * Call finish(pin) after the user reads the PIN.
-   */
+  /** Open the connection and send M1; the box shows its code once M2 arrives. */
   async start(): Promise<void> {
-    await this.openSocket();
-    const { salt, serverPublicKey } = await this.sendM1();
-    this.salt = salt;
-    this.serverPublicKey = serverPublicKey;
-  }
-
-  /** Connect the socket (Nagle off, 5 s timeout) and feed incoming data to the frame parser. */
-  private async openSocket(): Promise<void> {
-    this.socket = await connectSocket(this.host, this.port);
-    this.socket.on('error', () => {}); // Post-connect errors surface as reply timeouts.
-    this.socket.on('close', () => { this.ended = true; });
-    this.socket.on('data', (data: Buffer) => {
-      this.buffer = Buffer.concat([this.buffer, data]);
-      this.processFrames();
-    });
-  }
-
-  /**
-   * Send TLV pairing data wrapped in OPACK `{ _pd, _pwTy: 1, _x }`.
-   * The first message goes in a PS_Start frame, all later ones in PS_Next. Every message
-   * carries `_pwTy: 1` (PIN-based pairing) and an incrementing `_x`.
-   */
-  private sendPairingData(tlvData: Buffer): void {
-    const frameType = this.isFirstMessage ? FrameType.PS_Start : FrameType.PS_Next;
-    this.isFirstMessage = false;
-
-    const opackPayload = new Map<OpackValue, OpackValue>([
-      ['_pd', tlvData],
-      ['_pwTy', 1],
-      ['_x', this.xid++],
-    ]);
-
-    this.writeFrame(frameType, opackEncode(opackPayload));
-  }
-
-  /**
-   * Wait for the next frame of any type and return its `_pd` TLV bytes.
-   * @throws if the payload is not an OPACK dict or lacks `_pd`, or on timeout
-   */
-  private async receivePairingData(): Promise<Buffer> {
-    const frame = await this.waitForAnyFrame();
-    const decoded = opackDecode(frame.payload);
-    if (!(decoded instanceof Map)) {
-      throw new Error(`Companion PS: expected OPACK dict response, got frame type 0x${frame.type.toString(16)}`);
-    }
-    const pd = (decoded as OpackDict).get('_pd');
-    if (!Buffer.isBuffer(pd)) {
-      const keys: string[] = [];
-      for (const [k] of decoded as OpackDict) {
-        keys.push(String(k));
-      }
-      throw new Error(`Companion PS: response missing _pd data (keys: ${keys.join(', ')}, frame type: 0x${frame.type.toString(16)})`);
-    }
-    return pd;
-  }
-
-  /**
-   * Send M1 (pair-setup request) and read M2.
-   * @returns the SRP salt and server public key from M2
-   * @throws if M2 lacks either (the TLV error code is included)
-   */
-  async sendM1(): Promise<{ salt: Buffer; serverPublicKey: Buffer }> {
-    const m1 = tlvEncode({
-      [TlvTag.Method]: Buffer.from([0x00]),
-      [TlvTag.SeqNo]: Buffer.from([0x01]),
-    });
-    this.sendPairingData(m1);
-
-    const m2Data = await this.receivePairingData();
-    const m2 = tlvDecode(m2Data);
-
-    const salt = m2[TlvTag.Salt];
-    const serverPublicKey = m2[TlvTag.PublicKey];
-    if (!salt || !serverPublicKey) {
-      const error = m2[TlvTag.Error];
-      throw new Error(`Companion PS M2 missing Salt or PublicKey (error=${error ? error[0] : 'none'})`);
-    }
-
-    return { salt, serverPublicKey };
-  }
-
-  /**
-   * Send M3 (SRP client public key and proof derived from the PIN) and verify the
-   * server proof in M4, storing the SRP shared secret for M5.
-   * @throws if M4 lacks a proof (e.g. a wrong PIN) or the proof does not verify
-   */
-  async sendM3(pin: string, salt: Buffer, serverPublicKey: Buffer): Promise<void> {
-    this.srp.init(salt, pin);
-    this.srp.setServerPublicKey(serverPublicKey);
-
-    const clientPublicKey = this.srp.getPublicKey();
-    const proof = this.srp.computeProof();
-
-    const m3 = tlvEncode({
-      [TlvTag.SeqNo]: Buffer.from([0x03]),
-      [TlvTag.PublicKey]: clientPublicKey,
-      [TlvTag.Proof]: proof,
-    });
-    this.sendPairingData(m3);
-
-    const m4Data = await this.receivePairingData();
-    const m4 = tlvDecode(m4Data);
-
-    const serverProof = m4[TlvTag.Proof];
-    if (!serverProof) {
-      const error = m4[TlvTag.Error];
-      throw new Error(`Companion PS M4 missing Proof (error=${error ? error[0] : 'none'})`);
-    }
-
-    this.srp.verifyServerProof(serverProof);
-    this.sessionKey = this.srp.getSharedSecret();
-  }
-
-  /**
-   * Send M5 (our identifier, Ed25519 public key and signature, encrypted) and decrypt
-   * M6 to learn the Apple TV's identifier and long-term public key.
-   * @returns credentials to persist for later pair-verify
-   * @throws if called before sendM3, or if M6 is missing or malformed
-   */
-  async sendM5(): Promise<HAPCredentials> {
-    if (!this.sessionKey) {
-      throw new Error('Session key not available; call sendM3 first');
-    }
-
-    const signingKey = await hkdfSha512(
-      this.sessionKey,
-      'Pair-Setup-Controller-Sign-Salt',
-      'Pair-Setup-Controller-Sign-Info',
-      32,
-    );
-
-    const encryptionKey = await hkdfSha512(
-      this.sessionKey,
-      'Pair-Setup-Encrypt-Salt',
-      'Pair-Setup-Encrypt-Info',
-      32,
-    );
-
-    const clientIdBuf = Buffer.from(this.clientId);
-    const deviceInfo = Buffer.concat([signingKey, clientIdBuf, this.edPublicKeyRaw]);
-
-    const edKey = ed25519PrivateKeyFromSeed(this.edPrivateKeyRaw);
-    const signature = sign(null, deviceInfo, edKey);
-
-    const subTlv = tlvEncode({
-      [TlvTag.Identifier]: clientIdBuf,
-      [TlvTag.PublicKey]: this.edPublicKeyRaw,
-      [TlvTag.Signature]: signature,
-      ...(this.options.name ? { [TlvTag.Name]: opackEncode(new Map<OpackValue, OpackValue>([['name', this.options.name]])) } : {}),
-    });
-
-    const nonce = Buffer.alloc(12, 0);
-    nonce.write('PS-Msg05', 4);
-    const { ciphertext, tag } = encryptChaCha20(encryptionKey, nonce, subTlv, Buffer.alloc(0));
-    const encryptedData = Buffer.concat([ciphertext, tag]);
-
-    const m5 = tlvEncode({
-      [TlvTag.SeqNo]: Buffer.from([0x05]),
-      [TlvTag.EncryptedData]: encryptedData,
-    });
-    this.sendPairingData(m5);
-
-    const m6Data = await this.receivePairingData();
-    const m6 = tlvDecode(m6Data);
-
-    const m6Encrypted = m6[TlvTag.EncryptedData];
-    if (!m6Encrypted) {
-      const error = m6[TlvTag.Error];
-      throw new Error(`Companion PS M6 missing EncryptedData (error=${error ? error[0] : 'none'})`);
-    }
-
-    const m6Nonce = Buffer.alloc(12, 0);
-    m6Nonce.write('PS-Msg06', 4);
-    const m6Ciphertext = m6Encrypted.subarray(0, m6Encrypted.length - 16);
-    const m6Tag = m6Encrypted.subarray(m6Encrypted.length - 16);
-    const decrypted = decryptChaCha20(encryptionKey, m6Nonce, m6Ciphertext, m6Tag, Buffer.alloc(0));
-
-    const serverInfo = tlvDecode(decrypted);
-    const serverId = serverInfo[TlvTag.Identifier];
-    const serverLTPK = serverInfo[TlvTag.PublicKey];
-    if (!serverId || !serverLTPK) {
-      throw new Error('Companion PS M6 missing Identifier or PublicKey');
-    }
-
-    return {
-      clientId: this.clientId,
-      clientLTSK: this.edPrivateKeyRaw,
-      clientLTPK: this.edPublicKeyRaw,
-      serverLTPK,
-      serverId: serverId.toString('utf-8'),
-    };
-  }
-
-  /**
-   * Complete pairing with the PIN displayed on the Apple TV.
-   * start() must have been called first (sends M1, receives M2).
-   * Always closes the socket, whether pairing succeeds or fails.
-   */
-  async finish(pin: string): Promise<HAPCredentials> {
-    if (!this.salt || !this.serverPublicKey) {
-      throw new Error('start() must be called before finish()');
-    }
+    const socket = await connectSocket(this.host, this.port);
+    this.socket = socket;
+    socket.on('error', error => this.end(new Unreachable('The pairing connection failed', { cause: error })));
+    socket.on('close', () => this.end(new CodeExpired('The box ended pairing: its code expired')));
+    socket.on('data', (data: Buffer) => this.onData(data));
+    this.log.debug('Companion pair-setup M1');
+    this.send(this.exchange.m1());
     try {
-      if (this.ended) throw new Error('Apple TV ended pairing: the PIN expired (it shows for about 35 seconds); start pairing again');
-      await this.sendM3(pin, this.salt, this.serverPublicKey);
-      return await this.sendM5();
+      this.m2 = await this.receive();
+    } catch (error) {
+      if (error instanceof CodeExpired) throw new Unreachable('The box closed the connection before showing a code', { cause: error });
+      throw error;
+    }
+  }
+
+  /**
+   * Complete pairing with the code; closes the connection either way.
+   * @throws WrongCode, CodeExpired, Unreachable, Refused or ProtocolError
+   */
+  async finish(code: string): Promise<HAPCredentials> {
+    try {
+      if (!this.m2) throw new Error('start() must finish before finish()');
+      if (this.ended) throw this.ended;
+      this.send(this.exchange.m3(code, this.m2));
+      this.exchange.m4(await this.receive());
+      this.send(await this.exchange.m5());
+      return await this.exchange.m6(await this.receive());
     } finally {
       this.destroy();
     }
   }
 
-  /** Close the socket. Safe to call more than once. */
+  /** Close the connection. Safe to call more than once. */
   destroy(): void {
+    this.end(new Closed('Pairing closed'));
     this.socket?.destroy();
     this.socket = undefined;
   }
 
-  /** Frame and write a payload; a no-op once the socket is gone. */
-  private writeFrame(type: FrameType, payload: Buffer): void {
-    const frame = encodeFrame(type, payload);
-    this.socket?.write(frame);
+  private end(reason: Error): void {
+    if (this.ended) return;
+    this.ended = reason;
+    this.queue = [];
+    this.queuedBytes = 0;
+    this.waiter?.reject(reason);
+    this.waiter = undefined;
   }
 
-  /** Resolve with the next frame of any type, taking from the queue first. */
-  private waitForAnyFrame(timeoutMs = 10000): Promise<Frame> {
-    if (this.frameQueue.length > 0) {
-      return Promise.resolve(this.frameQueue.shift()!);
+  /** Send HAP data in `{ _pd, _pwTy: 1, _x }`: PIN pairing, with a counting `_x`. */
+  private send(tlv: Buffer): void {
+    const type = this.sentFirst ? FrameType.PS_Next : FrameType.PS_Start;
+    this.sentFirst = true;
+    const payload = new Map<OpackValue, OpackValue>([['_pd', tlv], ['_pwTy', 1], ['_x', this.xid++]]);
+    this.socket?.write(encodeFrame(type, opackEncode(payload)));
+  }
+
+  /** The next frame's `_pd` HAP data. */
+  private async receive(): Promise<Buffer> {
+    const frame = await this.nextFrame();
+    let decoded: OpackValue;
+    try {
+      decoded = opackDecode(frame.payload);
+    } catch (cause) {
+      throw new ProtocolError("A Companion pairing frame isn't OPACK", { cause });
     }
+    const data = decoded instanceof Map ? decoded.get('_pd') : undefined;
+    if (!Buffer.isBuffer(data)) throw new ProtocolError('A Companion pairing frame has no pairing data');
+    return data;
+  }
 
+  private nextFrame(): Promise<Frame> {
+    const queued = this.queue.shift();
+    if (queued) {
+      this.queuedBytes -= queued.payload.length;
+      return Promise.resolve(queued);
+    }
+    if (this.ended) return Promise.reject(this.ended);
     return new Promise((resolve, reject) => {
-      const onFrame = (frame: Frame): void => {
-        clearTimeout(timer);
-        resolve(frame);
-      };
-
       const timer = setTimeout(() => {
-        const idx = this.pendingFrameResolvers.indexOf(onFrame);
-        if (idx >= 0) this.pendingFrameResolvers.splice(idx, 1);
-        reject(new Error('Companion PS timeout waiting for response frame'));
-      }, timeoutMs);
-
-      this.pendingFrameResolvers.push(onFrame);
-      this.processFrames();
+        this.waiter = undefined;
+        reject(new Unreachable("The box didn't answer the pairing in time"));
+      }, REPLY_TIMEOUT_MS);
+      this.waiter = {
+        resolve: frame => { clearTimeout(timer); resolve(frame); },
+        reject: error => { clearTimeout(timer); reject(error); },
+      };
     });
   }
 
-  /** Parse buffered frames, handing each to the oldest waiter or queuing it. */
-  private processFrames(): void {
-    const { frames, remainder } = parseFrames(this.buffer);
-    this.buffer = remainder;
-
-    for (const frame of frames) {
-      const resolver = this.pendingFrameResolvers.shift();
-      if (resolver) {
-        resolver(frame);
-      } else {
-        this.frameQueue.push(frame);
+  private onData(data: Buffer): void {
+    if (this.ended) return;
+    try {
+      this.buffer = Buffer.concat([this.buffer, data]);
+      const { frames, remainder } = parseFrames(this.buffer, MAX_PAIRING_MESSAGE);
+      this.buffer = remainder;
+      for (const frame of frames) {
+        // tvOS 27 answers PS_Start with an empty 0x01 frame before M2; it carries no pairing data.
+        if (frame.payload.length === 0) continue;
+        const waiter = this.waiter;
+        if (waiter) {
+          this.waiter = undefined;
+          waiter.resolve(frame);
+          continue;
+        }
+        this.queue.push(frame);
+        this.queuedBytes += frame.payload.length;
+        if (this.queue.length > MAX_PAIRING_QUEUE_FRAMES || this.queuedBytes > MAX_PAIRING_QUEUE_BYTES) {
+          throw new ProtocolError('The box sent more pairing frames than were asked for');
+        }
       }
+    } catch (error) {
+      this.end(error instanceof AppleHomeError ? error : new ProtocolError('Unreadable pairing data', { cause: error }));
+      this.socket?.destroy();
     }
   }
 }

@@ -1,0 +1,182 @@
+/**
+ * Replaying a recorded session: the box's side comes from the recording, and the library's own
+ * link and player run on it as they would on the network. Each request the library sends is
+ * matched to the next recorded one like it; what the box sent after that comes back, with reply
+ * ids rewritten to the new request's.
+ */
+import { EventEmitter } from 'node:events';
+import { CompanionLink } from './companion/link.js';
+import { MrpSession, type MrpTransport } from './mrp/session.js';
+import { MrpPlayer } from './mrp/player.js';
+import { MRPMessage } from './mrp/messages.js';
+import { fromJson, type Recorded } from './record.js';
+import { Closed, Refused, Unreachable } from './errors.js';
+import type { CompanionChannel, CompanionEvent } from './companion/connection.js';
+import type { OpackDict } from './companion/opack.js';
+import type { ProtocolMessage } from './mrp/types.js';
+import type { Playing, Power, VolumeSteps } from './types.js';
+
+/** A recording of one or both channels, as `check --record` writes it. */
+export interface RecordingFile {
+  /** The box: its model and software version, as it announces them. */
+  box: { model: string; version: string };
+  entries: Recorded[];
+  /** What the library made of it, to compare a replay against. */
+  expected?: ReplayResult;
+}
+
+export interface ReplayResult {
+  link?: { power: Power; volume: VolumeSteps; controls: number | null };
+  player?: { power: Power; playing: Playing; closed: string | null };
+}
+
+/** The recorded messages of one channel, split where the library spoke. */
+function turns(entries: Recorded[], channel: Recorded['channel']): { sent?: unknown; answers: unknown[] }[] {
+  const out: { sent?: unknown; answers: unknown[] }[] = [{ answers: [] }];
+  for (const entry of entries) {
+    if (entry.channel !== channel) continue;
+    const message = fromJson(entry.message);
+    if (entry.direction === 'out') out.push({ sent: message, answers: [] });
+    else out.at(-1)!.answers.push(message);
+  }
+  return out;
+}
+
+/** The box's side of a recorded Companion session. */
+export class ReplayCompanion extends EventEmitter implements CompanionChannel {
+  private readonly turns: ReturnType<typeof turns>;
+  private next = 1;
+  private closed = false;
+
+  constructor(entries: Recorded[]) {
+    super();
+    this.turns = turns(entries, 'companion');
+  }
+
+  /** Events the box sent before the library said anything. */
+  begin(): void {
+    for (const answer of this.turns[0]!.answers) this.deliver(answer as OpackDict);
+  }
+
+  /** The next recorded turn where the library sent `identifier`, and what came back. */
+  private take(identifier: string): unknown[] | undefined {
+    for (let at = this.next; at < this.turns.length; at++) {
+      if ((this.turns[at]!.sent as OpackDict).get('_i') === identifier) {
+        this.next = at + 1;
+        return this.turns[at]!.answers;
+      }
+    }
+    return undefined;
+  }
+
+  sendRequest(identifier: string, _content: OpackDict): Promise<OpackDict> {
+    if (this.closed) return Promise.reject(new Closed('Replay closed'));
+    const answers = this.take(identifier);
+    if (!answers) return Promise.reject(new Unreachable(`The recording has no ${identifier}`));
+    let reply: OpackDict | undefined;
+    for (const answer of answers as OpackDict[]) {
+      if (answer.get('_t') === 3 && !reply) reply = answer;
+      else this.deliver(answer);
+    }
+    if (!reply) return Promise.reject(new Unreachable(`The recording has no answer to ${identifier}`));
+    if (reply.has('_em')) return Promise.reject(new Refused(`The box refused ${identifier}: ${String(reply.get('_em'))}`));
+    return Promise.resolve(reply);
+  }
+
+  /** Everything the box sent after the library's last request. */
+  finish(): void {
+    for (; this.next < this.turns.length; this.next++) {
+      for (const answer of this.turns[this.next]!.answers as OpackDict[]) this.deliver(answer);
+    }
+  }
+
+  sendMessage(identifier: string): void {
+    const answers = this.take(identifier) ?? [];
+    for (const answer of answers as OpackDict[]) this.deliver(answer);
+  }
+
+  private deliver(message: OpackDict): void {
+    if (this.closed || message.get('_t') === 3) return;
+    const identifier = message.get('_i');
+    this.emit('event', { identifier: typeof identifier === 'string' ? identifier : undefined, data: message } satisfies CompanionEvent);
+  }
+
+  close(): void {
+    this.closed = true;
+  }
+}
+
+/** The box's side of a recorded MRP session. */
+export class ReplayMrp extends EventEmitter implements MrpTransport {
+  private readonly turns: ReturnType<typeof turns>;
+  private next = 1;
+  private closed = false;
+
+  constructor(entries: Recorded[]) {
+    super();
+    this.turns = turns(entries, 'mrp');
+  }
+
+  async send(data: Buffer): Promise<void> {
+    if (this.closed) throw new Closed('Replay closed');
+    const sent = MRPMessage.decode(data);
+    for (let at = this.next; at < this.turns.length; at++) {
+      const recorded = this.turns[at]!.sent as ProtocolMessage;
+      if (recorded.type !== sent.type) continue;
+      this.next = at + 1;
+      const answers = this.turns[at]!.answers as ProtocolMessage[];
+      // Answers come after the write completes, as they would from the box.
+      queueMicrotask(() => {
+        for (const answer of answers) {
+          if (this.closed) return;
+          const reply = answer.identifier !== undefined && answer.identifier === recorded.identifier ? { ...answer, identifier: sent.identifier } : answer;
+          this.emit('message', MRPMessage.encode(reply));
+        }
+      });
+      return;
+    }
+  }
+
+  /** Everything the box sent after the library's last request. */
+  finish(): void {
+    for (; this.next < this.turns.length; this.next++) {
+      for (const answer of this.turns[this.next]!.answers) if (!this.closed) this.emit('message', MRPMessage.encode(answer as ProtocolMessage));
+    }
+  }
+
+  close(): void {
+    this.closed = true;
+  }
+}
+
+const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
+
+/** What the library's link and player make of a recording. */
+export async function replay(entries: Recorded[], info = { name: 'Box', model: 'AppleTV14,1' }): Promise<ReplayResult> {
+  const result: ReplayResult = {};
+  if (entries.some(entry => entry.channel === 'companion')) {
+    const channel = new ReplayCompanion(entries);
+    const link = new CompanionLink(channel, 60_000);
+    channel.begin();
+    await link.start({ clientId: 'client', clientDeviceId: '02:00:00:00:00:01', ...info });
+    channel.finish();
+    await settle();
+    result.link = { power: link.power, volume: link.volume, controls: link.controls };
+    link.close();
+  }
+  if (entries.some(entry => entry.channel === 'mrp')) {
+    const transport = new ReplayMrp(entries);
+    const session = new MrpSession(transport, { clientId: 'client', name: 'Replay' });
+    const player = new MrpPlayer(session);
+    let closed: string | null = null;
+    player.on('close', reason => { closed = reason; });
+    await player.start().catch(error => { closed ??= error instanceof Error ? error.name : String(error); });
+    await settle();
+    transport.finish();
+    await settle();
+    result.player = { power: player.power, playing: player.playing, closed };
+    player.close();
+  }
+  return result;
+}
+

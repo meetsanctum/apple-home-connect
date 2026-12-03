@@ -1,6 +1,6 @@
 /**
- * Normalized now-playing snapshot built from MRP direct and queue metadata, emitted by AppleTV
- * as its `nowPlaying` event (and by DmapClient from DMAP play status).
+ * A now-playing snapshot built from MRP's direct and queue metadata, which the player turns into
+ * its `Playing`.
  */
 
 /** MRP CommandOptions repeat and shuffle modes. */
@@ -51,11 +51,11 @@ export class NowPlayingInfo {
   readonly title: string;
   readonly artist: string;
   readonly album: string;
-  /** Empty when unknown; supplied by DMAP or MRP queue metadata. */
+  /** Empty when unknown; from MRP queue metadata. */
   readonly genre: string;
-  /** Undefined when unknown; supplied by DMAP or direct MRP now-playing metadata. */
+  /** Undefined when unknown; from direct MRP now-playing metadata. */
   readonly shuffleState?: ShuffleState;
-  /** Undefined when unknown; supplied by DMAP or direct MRP now-playing metadata. */
+  /** Undefined when unknown; from direct MRP now-playing metadata. */
   readonly repeatState?: RepeatState;
   /** MRP queue media category, not the application's bundle identity. */
   readonly mediaType?: MediaType;
@@ -69,6 +69,11 @@ export class NowPlayingInfo {
   readonly episodeNumber?: number;
   /** MRP queue content identifier; empty when unknown. */
   readonly contentIdentifier: string;
+  /** Whether the queue item says it has a picture, and the picture's id. */
+  readonly artworkAvailable?: boolean;
+  readonly artworkIdentifier?: string;
+  /** The queue item's now-playing info as the box packs it, an NSKeyedArchiver plist. */
+  readonly nowPlayingInfoData?: Uint8Array;
   /** Direct MRP item identifier; undefined when unknown. */
   readonly uniqueIdentifier?: string;
   /** MRP queue store identifiers; undefined when absent or unsafe to represent. */
@@ -86,6 +91,8 @@ export class NowPlayingInfo {
   readonly hasElapsedTime: boolean;
   readonly hasPlaybackRate: boolean;
   readonly playbackState: PlaybackState;
+  /** The state as the box reported it, before a rate of 0 turns Playing into Paused. */
+  readonly reportedPlaybackState: PlaybackState;
   readonly timestamp: number;
   readonly appDisplayName: string;
   readonly appBundleIdentifier: string;
@@ -121,6 +128,9 @@ export class NowPlayingInfo {
     this.episodeNumber = typeof nowPlayingPayload.episodeNumber === 'number' && Number.isFinite(nowPlayingPayload.episodeNumber)
       ? nowPlayingPayload.episodeNumber : undefined;
     this.contentIdentifier = (nowPlayingPayload.contentIdentifier as string) ?? '';
+    this.artworkAvailable = typeof nowPlayingPayload.artworkAvailable === 'boolean' ? nowPlayingPayload.artworkAvailable : undefined;
+    this.artworkIdentifier = typeof nowPlayingPayload.artworkIdentifier === 'string' ? nowPlayingPayload.artworkIdentifier : undefined;
+    this.nowPlayingInfoData = nowPlayingPayload.nowPlayingInfoData instanceof Uint8Array ? nowPlayingPayload.nowPlayingInfoData : undefined;
     this.uniqueIdentifier = identifier(nowPlayingPayload.uniqueIdentifier);
     this.iTunesStoreIdentifier = identifier(nowPlayingPayload.iTunesStoreIdentifier);
     this.iTunesStoreSubscriptionIdentifier = identifier(nowPlayingPayload.iTunesStoreSubscriptionIdentifier);
@@ -135,6 +145,7 @@ export class NowPlayingInfo {
     this.timestamp = (nowPlayingPayload.timestamp as number) ?? 0;
     // Some apps (Plex on tvOS 26.6) keep reporting Playing after a pause; only the rate drops to 0.
     const reported = (setStatePayload.playbackState as PlaybackState) ?? PlaybackState.Unknown;
+    this.reportedPlaybackState = reported;
     this.playbackState = reported === PlaybackState.Playing && this.hasPlaybackRate && this.playbackRate === 0
       ? PlaybackState.Paused : reported;
     this.appDisplayName = (setStatePayload.displayName as string) ?? '';

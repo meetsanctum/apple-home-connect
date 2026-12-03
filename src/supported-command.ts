@@ -1,6 +1,6 @@
 /**
  * MRP media commands and the per-command capability entries the Apple TV
- * reports in SetState, emitted by AppleTV as its `supportedCommands` event.
+ * reports in SetState.
  */
 
 /** MRP command IDs; values match the protobuf `Command` enum, and the numbering has gaps. */
