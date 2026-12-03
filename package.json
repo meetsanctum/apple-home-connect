@@ -15,7 +15,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "pnpm gen:proto && rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "node scripts/gen-proto.mjs && rm -rf dist && tsc -p tsconfig.build.json",
     "gen:proto": "node scripts/gen-proto.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
