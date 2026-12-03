@@ -8,7 +8,7 @@ Pair with and control Apple TVs from Node.js, on the local network:
 - **A player**, MRP over AirPlay: what plays, in which app, how far along, its
   picture, and play, pause, stop, next, previous and seek.
 
-It needs Node.js 24 or later and has four small dependencies. It finds no boxes
+It needs Node.js 24 or later and has four dependencies. It finds no boxes
 itself: give it the address and port each service announces over Bonjour
 (`_airplay._tcp` and `_companion-link._tcp`), from any mDNS library.
 
@@ -108,8 +108,7 @@ made of it; recordings in `src/__tests__/recordings` are replayed by the tests.
 ## Credits
 
 This library began as a fork of
-[node-appletv-remote](https://github.com/energee/node-appletv-remote) 0.5.0 by
-Ted Slesinski, whose pairing, encryption, OPACK and MRP layers it keeps. The
+[node-appletv-remote](https://github.com/energee/node-appletv-remote) 0.5.0, whose pairing, encryption, OPACK and MRP layers it keeps. The
 protocols were worked out by [pyatv](https://github.com/postlund/pyatv) and the
 people around it.
 
