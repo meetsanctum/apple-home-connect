@@ -81,12 +81,21 @@ export class CompanionLink extends EventEmitter implements Link {
     ]));
     this.channel.sendMessage('_interest', new Map([['_regEvents', ['_iMC']]]));
     // tvOS 26.4 and later drop power requests until a TV Remote session starts; older boxes
-    // refuse the message, which changes nothing.
-    await this.channel.sendRequest('TVRCSessionStart', new Map([['ProtocolVersionKey', '1.2']])).catch(error => {
-      if (!(error instanceof Refused)) throw error;
-    });
+    // refuse the message, and some leave it unanswered. A link that closed while it waited has
+    // ended: that ends the start too.
+    const sessionTimedOut = await this.channel.sendRequest('TVRCSessionStart', new Map([['ProtocolVersionKey', '1.2']])).then(
+      () => false,
+      error => {
+        if (error instanceof Refused) return false;
+        if (error instanceof Unreachable && !this.ended) return true;
+        throw error;
+      },
+    );
     this.channel.sendMessage('_interest', new Map([['_regEvents', ['SystemStatus', 'TVSystemStatus']]]));
     await this.ask();
+    // A box that answers neither has most likely stopped answering at all: a link to it would
+    // never hear from it, and the power checks can't close a link that never answered them.
+    if (sessionTimedOut && !this.answers && !this.ended) throw new Unreachable("The box answered neither its TV Remote session nor its power");
     if (this.ended) throw new Unreachable('The box closed the link while it opened');
     this.check = setInterval(() => void this.ask(), this.checkEveryMs);
     this.check.unref?.();

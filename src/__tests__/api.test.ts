@@ -167,9 +167,15 @@ describe('connectCompanion', () => {
     await expect(link.sleep()).rejects.toThrow(Refused);
   });
 
-  it('says the pairing is lost where the box forgot the keys', async () => {
+  it('says the pairing is lost where the box signed and then refused the keys', async () => {
     const { box, keys } = await pairedCompanion();
     box.hap.forget();
+    await expect(connectCompanion(endpoint(box), keys)).rejects.toThrow(PairingLost);
+  });
+
+  it('says the pairing is lost where the box refused the keys before signing', async () => {
+    const { box, keys } = await pairedCompanion();
+    box.hap.refuseBeforeSigning = true;
     await expect(connectCompanion(endpoint(box), keys)).rejects.toThrow(PairingLost);
   });
 
@@ -192,6 +198,15 @@ describe('connectCompanion', () => {
     second.close();
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(closes).toBe(1);
+  });
+
+  it('rejects with Unreachable when the box drops the connection during TV Remote session startup', async () => {
+    const { box, keys } = await pairedCompanion();
+    box.handlers.set('TVRCSessionStart', () => {
+      box.drop();
+      return null;
+    });
+    await expect(connectCompanion(endpoint(box), keys)).rejects.toThrow(Unreachable);
   });
 
   it('records the session where a recorder is given', async () => {
@@ -322,9 +337,15 @@ describe('connectPlayer', () => {
     await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(Sleeping);
   });
 
-  it('says the pairing is lost where the box forgot the keys', async () => {
+  it('says the pairing is lost where the box signed and then refused the keys', async () => {
     const { box, keys } = await pairedAirPlay();
     box.hap.forget();
+    await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(PairingLost);
+  });
+
+  it('says the pairing is lost where the box refused the keys before signing', async () => {
+    const { box, keys } = await pairedAirPlay();
+    box.hap.refuseBeforeSigning = true;
     await expect(connectPlayer(endpoint(box), keys)).rejects.toThrow(PairingLost);
   });
 

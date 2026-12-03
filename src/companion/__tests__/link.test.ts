@@ -114,6 +114,32 @@ it('goes on where the box refuses TVRCSessionStart, as older boxes do', async ()
   link.close();
 });
 
+it('fails startup where the box answers neither its TV Remote session nor its power', async () => {
+  const channel = new TestChannel();
+  const timeout = new Unreachable('no answer');
+  channel.answers.set('TVRCSessionStart', () => Promise.reject(timeout));
+  channel.answers.set('FetchAttentionState', () => Promise.reject(timeout));
+  const link = new CompanionLink(channel, 60_000);
+  try {
+    await expect(link.start(info)).rejects.toThrow(Unreachable);
+  } finally {
+    link.close();
+  }
+});
+
+it('starts where the box leaves its TV Remote session unanswered but refuses the power request', async () => {
+  const channel = new TestChannel();
+  channel.answers.set('TVRCSessionStart', () => Promise.reject(new Unreachable('no answer')));
+  channel.answers.set('FetchAttentionState', () => Promise.reject(new Refused('No request handler')));
+  const link = new CompanionLink(channel, 60_000);
+  try {
+    await link.start(info);
+    expect(link.power).toBe('unknown');
+  } finally {
+    link.close();
+  }
+});
+
 it('reads missing or odd media-control flags as none', async () => {
   const channel = new TestChannel();
   const link = new CompanionLink(channel, 60_000);

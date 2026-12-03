@@ -25,7 +25,10 @@ export class NotAllowed extends AppleHomeError {
 
 /**
  * The box no longer knows these keys, as it says, or its signature doesn't match the key it
- * paired with: it was reset, the pairing was removed on it, or another box answers. Pair again.
+ * paired with: it may have been reset, the pairing may have been removed on it, or another device
+ * answered. Pair-verify's refusals are never signed or encrypted, so anything that answers at the
+ * box's address, or relays its traffic, can send one: keep the saved keys and keep trying until a
+ * new pairing replaces them.
  */
 export class PairingLost extends AppleHomeError {
   override name = 'PairingLost';

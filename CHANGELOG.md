@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+- `connectCompanion` goes on where the TV leaves its TV Remote session request
+  unanswered, as it did where the TV refused it. It fails with `Unreachable`
+  where the power request goes unanswered too, and where the connection drops
+  while it waits.
+- The README and `PairingLost` say that a lost pairing is never proof: a
+  pair-verify refusal is neither signed nor encrypted, so keep the keys and
+  keep trying.
+
 ## 0.1.0
 
 The first release, from node-appletv-remote 0.5.0.
