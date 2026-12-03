@@ -277,14 +277,18 @@ export class PlayerState {
         const fields = retain(directPayload, DIRECT_FIELDS);
         const nextIdentifier = stableIdentifier(fields.uniqueIdentifier);
         const previousIdentifier = stableIdentifier(player.direct.uniqueIdentifier);
+        const previousMetadata = payload.playbackQueue === undefined ? player.items[player.location]?.metadata : undefined;
+        const previousTitle = player.direct.title ?? previousMetadata?.title;
+        const hasDuration = Number.isFinite(fields.duration) && fields.duration > 0;
         if (nextIdentifier !== undefined && previousIdentifier !== undefined && nextIdentifier !== previousIdentifier) {
           player.direct = {};
           player.items = [];
           this.packedInfo.delete(player);
-        } else if (nextIdentifier !== undefined && previousIdentifier === undefined && fields.title !== undefined &&
-          player.direct.title !== undefined && fields.title !== player.direct.title) {
-          // A station names no item; the first item with an id and a new title is a song after it.
+        } else if (nextIdentifier !== undefined && previousIdentifier === undefined &&
+          (hasDuration || (fields.title !== undefined && previousTitle !== undefined && fields.title !== previousTitle))) {
+          // A station names no item; a first id with a track length or new title can end the stream.
           delete player.direct.isAlwaysLive;
+          if (previousMetadata) delete previousMetadata.isAlwaysLive;
         }
         player.direct = { ...player.direct, ...fields };
         if (Number.isFinite(fields.playbackRate)) player.hasPlaybackRateSincePause = true;

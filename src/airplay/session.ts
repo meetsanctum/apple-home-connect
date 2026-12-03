@@ -63,6 +63,7 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
   private readonly dacpId = randomBytes(8).toString('hex');
   private readonly activeRemote = String(Math.floor(Math.random() * 0xffffffff));
   private localAddress = '';
+  private peerAddress = '';
   private events?: EventChannel;
   private data?: DataChannel;
   private feedback?: NodeJS.Timeout;
@@ -91,6 +92,7 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
       if (this.closed) { socket.destroy(); throw new Closed('Closed while connecting'); }
       this.socket = socket;
       this.localAddress = socket.localAddress ?? '';
+      this.peerAddress = this.controlPeer(socket);
       socket.on('data', (data: Buffer) => this.onData(data));
       socket.on('error', error => this.fail(fromSocketError(error)));
       socket.on('close', () => this.fail(new Unreachable('The box closed the AirPlay connection')));
@@ -108,6 +110,16 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
       this.close();
       throw error;
     }
+  }
+
+  private controlPeer(socket: Socket): string {
+    const address = socket.remoteAddress;
+    if (!address) throw new Unreachable('The AirPlay control socket has no peer address');
+    if (!/^fe[89ab][0-9a-f]:/i.test(address) || address.includes('%')) return address;
+    // Link-local reconnects need the interface of the established socket.
+    const scope = socket.localAddress?.split('%')[1] ?? this.host.split('%')[1];
+    if (!scope) throw new Unreachable('The AirPlay control socket has no IPv6 interface scope');
+    return `${address}%${scope}`;
   }
 
   /** Send one MRP message. */
@@ -267,7 +279,7 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
     if (!isBoxPort(eventPort)) throw new ProtocolError('The box named an event port outside its range');
     const events = this.events = new EventChannel();
     events.on('close', (reason: Error) => this.fail(reason));
-    await events.open(this.host, eventPort, this.secret!, EVENT_KEYS, this.setupAbort.signal);
+    await events.open(this.peerAddress, eventPort, this.secret!, EVENT_KEYS, this.setupAbort.signal);
   }
 
   /** SETUP for an MRP data stream; its keys come from a seed this side picks. */
@@ -293,7 +305,7 @@ export class AirPlaySession extends EventEmitter implements MrpTransport {
     const data = this.data = new DataChannel();
     data.on('close', (reason: Error) => this.fail(reason));
     data.on('message', (message: Buffer) => { if (!this.closed) this.emit('message', message); });
-    await data.open(this.host, dataPort, this.secret!, dataKeys(seed), this.setupAbort.signal);
+    await data.open(this.peerAddress, dataPort, this.secret!, dataKeys(seed), this.setupAbort.signal);
   }
 
   /** POST /feedback, at most one at a time; no answer ends the session. */

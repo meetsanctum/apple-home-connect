@@ -11,8 +11,8 @@ const changed = (volume: number, outputDeviceUID = 'speaker'): ProtocolMessage =
   ({ type: MessageType.VolumeDidChange, '.volumeDidChangeMessage': { volume, outputDeviceUID } });
 
 /** As a HomePod opens: its DeviceInfo names its speaker, which takes a level. */
-function homePod(): VolumeState {
-  const volume = new VolumeState();
+function speaker(homePod = true): VolumeState {
+  const volume = new VolumeState(homePod);
   volume.update(deviceInfo({ deviceUID: 'speaker' }));
   volume.update(available(2));
   return volume;
@@ -20,17 +20,18 @@ function homePod(): VolumeState {
 
 describe('a box that takes a level', () => {
   it('asks its own output for the level once, and takes the answer as 0 to 100', () => {
-    const volume = homePod();
+    const volume = speaker();
     expect(volume.takesLevel).toBe(true);
-    expect(volume.toAsk()).toBe('speaker');
+    const query = volume.toAsk()!;
+    expect(query.output).toBe('speaker');
     expect(volume.toAsk()).toBeUndefined();
-    expect(volume.answered('speaker', 0.18700000643730164)).toBe(true);
+    expect(volume.answered(query, 0.18700000643730164)).toBe(true);
     expect(volume.level).toBe(18.7);
     expect(volume.toAsk()).toBeUndefined();
   });
 
   it('follows the changes it sends for its own output only', () => {
-    const volume = homePod();
+    const volume = speaker();
     expect(volume.update(changed(0.4))).toBe(true);
     expect(volume.level).toBe(40);
     expect(volume.update(changed(0.9, 'another'))).toBe(false);
@@ -38,22 +39,28 @@ describe('a box that takes a level', () => {
     expect(volume.level).toBe(0);
   });
 
-  it("doesn't take 0 or an out-of-range answer as a level, and asks again only after no answer", () => {
-    const volume = homePod();
-    volume.toAsk();
-    expect(volume.answered('speaker', 0)).toBe(false);
-    expect(volume.answered('speaker', 1.5)).toBe(false);
+  it.each([0, 0.0004])('reports a HomePod reply of %s as zero', reported => {
+    const volume = speaker();
+    expect(volume.answered(volume.toAsk()!, reported)).toBe(true);
+    expect(volume.level).toBe(0);
+  });
+
+  it("ignores an Apple TV's explicit zero and asks again only after a failed request", () => {
+    const volume = speaker(false);
+    const query = volume.toAsk()!;
+    expect(volume.answered(query, 0)).toBe(false);
+    expect(volume.answered(query, 1.5)).toBe(false);
     expect(volume.level).toBeNull();
     expect(volume.toAsk()).toBeUndefined();
-    volume.failed('speaker');
-    expect(volume.toAsk()).toBe('speaker');
+    volume.failed(query);
+    expect(volume.toAsk()?.output).toBe('speaker');
   });
 
   it('lets a change sent meanwhile win over the answer', () => {
-    const volume = homePod();
-    volume.toAsk();
+    const volume = speaker();
+    const query = volume.toAsk()!;
     volume.update(changed(0.5));
-    expect(volume.answered('speaker', 0.2)).toBe(false);
+    expect(volume.answered(query, 0.2)).toBe(false);
     expect(volume.level).toBe(50);
   });
 
@@ -62,6 +69,19 @@ describe('a box that takes a level', () => {
     volume.update(deviceInfo({ deviceUID: 'speaker', clusterID: 'pair' }));
     volume.update(available(3));
     expect(volume.settable).toBe('pair');
+  });
+
+  it('follows a stereo pair announced after connecting', () => {
+    const volume = speaker();
+    volume.update(changed(0.4));
+    volume.update({ ...deviceInfo({ deviceUID: 'speaker', clusterID: 'pair' }), type: MessageType.DeviceInfoUpdate });
+    volume.update({ ...deviceInfo({ logicalDeviceCount: 1 }), type: MessageType.DeviceInfoUpdate });
+    volume.update({ ...deviceInfo({ deviceUID: '' }), type: MessageType.DeviceInfoUpdate });
+    expect(volume.settable).toBe('pair');
+    expect(volume.level).toBeNull();
+    expect(volume.update(changed(0.5))).toBe(false);
+    expect(volume.update(changed(0.7, 'pair'))).toBe(true);
+    expect(volume.level).toBe(70);
   });
 
   it('takes capabilities from the answer to its question and from a change for its output', () => {
@@ -76,17 +96,17 @@ describe('a box that takes a level', () => {
   });
 
   it('drops its level when its output stops taking one, and asks again when it takes one back', () => {
-    const volume = homePod();
+    const volume = speaker();
     volume.update(changed(0.3));
     expect(volume.update(available(1))).toBe(true);
     expect(volume.level).toBeNull();
     expect(volume.toAsk()).toBeUndefined();
     volume.update(available(2));
-    expect(volume.toAsk()).toBe('speaker');
+    expect(volume.toAsk()?.output).toBe('speaker');
   });
 
   it('forgets what it knew where a pushed availability says nothing', () => {
-    const volume = homePod();
+    const volume = speaker();
     volume.update({ type: MessageType.VolumeControlAvailability });
     expect(volume.takesLevel).toBe(false);
   });

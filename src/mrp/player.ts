@@ -32,14 +32,15 @@ export class MrpPlayer extends EventEmitter implements Player {
   power: Power = 'unknown';
   playing: Playing = { ...nothingPlaying };
   private model = new PlayerModel();
-  private readonly sound = new VolumeState();
+  private readonly sound: VolumeState;
   /** The question for the box's level, while one is open. */
-  private asking?: Promise<void>;
+  private asking?: { done?: Promise<void> };
   private info = new NowPlayingInfo({ hasPlayback: false }, {});
   private ended: PlayerClose | null = null;
 
-  constructor(private readonly session: MrpSession) {
+  constructor(private readonly session: MrpSession, homePod = false) {
     super();
+    this.sound = new VolumeState(homePod);
     session.on('message', (message: ProtocolMessage) => this.onMessage(message));
     session.on('close', () => this.end('closed'));
   }
@@ -53,7 +54,7 @@ export class MrpPlayer extends EventEmitter implements Player {
       await this.session.start();
       await this.fetchPlaying();
       // A box that takes a level says it only as it changes, so the first comes from asking.
-      await this.asking;
+      await this.asking?.done;
     } catch (error) {
       if (this.ended === 'sleep') throw new Sleeping('The box went to sleep while the player was opening', { cause: error });
       throw error;
@@ -119,14 +120,25 @@ export class MrpPlayer extends EventEmitter implements Player {
 
   /** Ask for the box's level, where it takes one that isn't known. */
   private askVolume(): void {
-    const output = this.sound.toAsk();
-    if (output === undefined) return;
-    this.asking = this.session.request(MRPMessage.getVolume(output), MessageType.GetVolumeResult).then(
+    if (this.asking || this.ended) return;
+    const query = this.sound.toAsk();
+    if (!query) return;
+    const pending: { done?: Promise<void> } = {};
+    this.asking = pending;
+    let failed = false;
+    pending.done = this.session.request(MRPMessage.getVolume(query.output), MessageType.GetVolumeResult).then(
       reply => {
-        if (!this.ended && this.sound.answered(output, reply['.getVolumeResultMessage']?.volume)) this.emit('change');
+        if (!this.ended && this.sound.answered(query, reply['.getVolumeResultMessage']?.volume)) {
+          this.session.notify(() => this.emit('change'));
+        }
       },
-      () => this.sound.failed(output),
-    ).finally(() => { this.asking = undefined; });
+      () => { failed = true; },
+    ).finally(() => {
+      this.asking = undefined;
+      // Coalesce changes during the request into one query for the latest output, if needed.
+      if (!this.sound.isCurrent(query)) this.askVolume();
+      else if (failed) this.sound.failed(query);
+    });
   }
 
   async setVolume(level: number): Promise<void> {

@@ -6,8 +6,8 @@
  */
 import { TlvTag, tlvEncode } from '../util/tlv.js';
 import { SRPClient } from './srp.js';
-import { readSetupChallenge, readTlv, TlvError } from './setup.js';
-import { NotAllowed, ProtocolError, Refused } from '../errors.js';
+import { buildSetupProof, readSetupChallenge, readTlv, TlvError, verifySetupProof } from './setup.js';
+import { NotAllowed, Refused } from '../errors.js';
 
 /** The code every HomePod takes for a transient pairing. */
 export const TRANSIENT_CODE = '3939';
@@ -34,18 +34,7 @@ export class TransientExchange {
    *   ProtocolError where M2 holds no usable SRP value
    */
   m3(m2Body: Buffer): Buffer {
-    const challenge = readSetupChallenge(m2Body);
-    try {
-      this.srp.init(challenge.salt, TRANSIENT_CODE);
-      this.srp.setServerPublicKey(challenge.serverPublicKey);
-      return tlvEncode({
-        [TlvTag.SeqNo]: Buffer.from([0x03]),
-        [TlvTag.PublicKey]: this.srp.getPublicKey(),
-        [TlvTag.Proof]: this.srp.computeProof(),
-      });
-    } catch (error) {
-      throw new ProtocolError('Pair-setup M2 holds an unusable SRP value', { cause: error });
-    }
+    return buildSetupProof(this.srp, TRANSIENT_CODE, readSetupChallenge(m2Body));
   }
 
   /**
@@ -60,13 +49,6 @@ export class TransientExchange {
     // The code is fixed, so a refusal of it is the box declining this client, not a typo.
     if (error === TlvError.Authentication) throw new NotAllowed("The box doesn't let this client connect");
     if (error !== undefined) throw new Refused(`The box ended pairing (error ${error})`);
-    const proof = m4[TlvTag.Proof];
-    if (!proof) throw new ProtocolError('Pair-setup M4 has no proof');
-    try {
-      this.srp.verifyServerProof(proof);
-    } catch (cause) {
-      throw new ProtocolError("The box's pair-setup proof is wrong", { cause });
-    }
-    return Buffer.from(this.srp.getSharedSecret());
+    return Buffer.from(verifySetupProof(this.srp, m4));
   }
 }

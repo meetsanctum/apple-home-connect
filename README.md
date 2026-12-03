@@ -75,6 +75,9 @@ afresh on every connection, with no code and nothing to keep, as the Home app's
 speaker access allows; a HomePod whose setting doesn't let this client in throws
 `NotAllowed`. Its player is the same as a TV's, and says its volume.
 
+Transient pairing encrypts the connection without verifying the HomePod's
+identity. Use a trusted endpoint on a trusted network.
+
 ```ts
 import { connectHomePod } from '@meetsanctum/apple-home-connect';
 

@@ -45,7 +45,7 @@ if (!args.address || (!args.keys && !args.homepod)) {
   process.exit(2);
 }
 const model = args.model ?? (args.homepod ? 'AudioAccessory5,1' : 'AppleTV14,1');
-const level = args.level === undefined ? undefined : Number(args.level);
+const level = args.level?.trim() ? Number(args.level) : undefined;
 if (args.command === 'volume' && !(Number.isFinite(level) && level >= 0 && level <= 100)) {
   console.error('--command volume needs --level, from 0 to 100');
   process.exit(2);
@@ -65,7 +65,10 @@ if (!args.homepod && !keys?.airplay && !(keys?.companion && args['companion-port
   process.exit(2);
 }
 const started = Date.now();
-const log = (...parts) => console.log(`+${((Date.now() - started) / 1000).toFixed(1)}s`, ...parts);
+const escapeControls = text => typeof text === 'string'
+  ? text.replace(/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu, char => `\\u{${char.codePointAt(0).toString(16)}}`)
+  : text;
+const log = (...parts) => console.log(`+${((Date.now() - started) / 1000).toFixed(1)}s`, ...parts.map(escapeControls));
 const { recorder, entries } = createRecording();
 const options = args.record ? { recorder } : {};
 const results = [];

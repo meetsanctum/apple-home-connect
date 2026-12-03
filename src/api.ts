@@ -103,7 +103,8 @@ export async function connectPlayer(airplay: Endpoint, keys: Keys<'airplay'>, op
 /**
  * Open a HomePod's player, MRP over AirPlay: what plays, playback and its volume. A HomePod keeps
  * no pairing and has no screen for a code, so each connection pairs afresh without one, as the
- * Home app's speaker access allows.
+ * Home app's speaker access allows. Transient pairing encrypts the connection without verifying
+ * the HomePod's identity. Use a trusted endpoint on a trusted network.
  * @throws NotAllowed where its speaker access doesn't let this client in, Refused, Unreachable or ProtocolError
  */
 export async function connectHomePod(airplay: Endpoint, options: ConnectionOptions & { name?: string } = {}): Promise<Player> {
@@ -115,7 +116,7 @@ async function openPlayer(airplay: Endpoint, access: Access, clientId: string, o
   const name = options.name ?? DEFAULT_NAME;
   const transport = new AirPlaySession(airplay.address, airplay.port, access, { name, logger: options.logger });
   const session = new MrpSession(transport, { clientId, name, logger: options.logger, recorder: options.recorder });
-  const player = new MrpPlayer(session);
+  const player = new MrpPlayer(session, access === 'transient');
   try {
     await transport.open();
     await player.start();

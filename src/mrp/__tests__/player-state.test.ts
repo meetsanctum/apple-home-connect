@@ -81,6 +81,21 @@ describe('a live radio station, as a HomePod mini says it', () => {
     expect(playing(state)).toMatchObject({ title: 'Album Song', duration: 190, position: 5 });
   });
 
+  it('drops the direct flag when the same song arrives on demand with an id and length', () => {
+    const state = new PlayerState();
+    state.update(MessageType.SetState, { playerPath: path, nowPlayingInfo: { title: 'A Song', isAlwaysLive: true } });
+    state.update(MessageType.SetState, { playerPath: path, nowPlayingInfo: { title: 'A Song', duration: 190, uniqueIdentifier: 123 } });
+    expect(playing(state).live).toBeUndefined();
+    expect(playing(state).duration).toBe(190);
+  });
+
+  it('drops the old queue flag when a new song is announced directly', () => {
+    const state = withStation();
+    state.update(MessageType.SetState, { playerPath: path, nowPlayingInfo: { title: 'Album Song', uniqueIdentifier: 123 } });
+    expect(playing(state)).toMatchObject({ title: 'Album Song' });
+    expect(playing(state).live).toBeUndefined();
+  });
+
   it('takes the latest flag, direct or from an item update', () => {
     const state = withStation();
     state.update(MessageType.SetState, { playerPath: path, nowPlayingInfo: { isAlwaysLive: false, elapsedTime: 5, duration: 190 } });

@@ -14,6 +14,7 @@ import { MRPMessage, MessageType } from '../mrp/messages.js';
 import { MrpRefused, MrpSession } from '../mrp/session.js';
 import { FakeAirPlay, FakeCompanion, FakeHap } from './fake-box.js';
 import type { OpackValue } from '../companion/opack.js';
+import type { ProtocolMessage } from '../mrp/types.js';
 
 const boxes: { stop(): Promise<void> }[] = [];
 afterEach(async () => { for (const box of boxes.splice(0)) await box.stop(); });
@@ -75,6 +76,30 @@ describe('recordings of real boxes', () => {
       expect(await replay(file.entries, { name: 'Box', model: file.box.model })).toEqual(file.expected);
     });
   }
+});
+
+it.each([false, true])('replays a late volume reply with later volume push %s', async pushLevel => {
+  const entries: Recorded[] = [];
+  function add(direction: Recorded['direction'], message: ProtocolMessage) {
+    entries.push({ channel: 'mrp', direction, at: entries.length, message: toJson(message) });
+  }
+  add('out', { type: MessageType.DeviceInfo });
+  add('in', { type: MessageType.DeviceInfo, '.deviceInfoMessage': { deviceUID: 'speaker' } });
+  add('in', { type: MessageType.SetNowPlayingClient, '.setNowPlayingClientMessage': { client: {} } });
+  add('out', { type: MessageType.SetConnectionState });
+  add('out', { type: MessageType.ClientUpdatesConfig });
+  add('out', { type: MessageType.GetKeyboardSession });
+  add('out', { type: MessageType.GetVolumeControlCapabilities });
+  add('out', { type: MessageType.SendCommand });
+  add('in', { type: MessageType.VolumeControlAvailability, '.volumeControlAvailabilityMessage': { volumeControlAvailable: true, volumeCapabilities: 2 } });
+  add('out', { type: MessageType.GetVolume, identifier: 'recorded-query' });
+  if (!pushLevel) add('out', { type: MessageType.SendCommand });
+  add('in', { type: MessageType.GetVolumeResult, identifier: 'recorded-query', '.getVolumeResultMessage': { volume: 0.3 } });
+  if (pushLevel) {
+    add('out', { type: MessageType.SendCommand });
+    add('in', { type: MessageType.VolumeDidChange, '.volumeDidChangeMessage': { outputDeviceUID: 'speaker', volume: 0.7 } });
+  }
+  expect((await replay(entries)).player).toMatchObject({ volume: pushLevel ? 70 : 30, closed: null });
 });
 
 it.each(['DeviceInfo', 'PlaybackQueueRequest'])('rejects an unmatched MRP %s request without waiting', async type => {

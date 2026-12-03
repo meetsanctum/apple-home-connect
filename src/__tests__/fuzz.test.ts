@@ -130,8 +130,8 @@ describe('parsers on hostile input', () => {
         continue;
       }
       volume.update(message);
-      const output = volume.toAsk();
-      if (output !== undefined) volume.answered(output, message['.getVolumeResultMessage']?.volume);
+      const query = volume.toAsk();
+      if (query) volume.answered(query, message['.getVolumeResultMessage']?.volume);
       const level = volume.level;
       expect(level === null || (level >= 0 && level <= 100)).toBe(true);
     }

@@ -18,14 +18,20 @@ function levelOf(volume: unknown): number | undefined {
   return Math.round(volume * 1000) / 10;
 }
 
+interface VolumeQuery {
+  output: string;
+}
+
 export class VolumeState {
   /** The output whose level this follows: the box's own, from its DeviceInfo. */
   private output?: string;
   private available?: boolean;
   private capabilities?: number;
-  private asking = false;
+  private query?: VolumeQuery;
   /** Its level from 0 to 100, or null before the box says one or where it takes none. */
   level: number | null = null;
+
+  constructor(private readonly homePod = false) {}
 
   /** Whether the box's output takes a level now. */
   get takesLevel(): boolean {
@@ -42,14 +48,15 @@ export class VolumeState {
   update(message: ProtocolMessage): boolean {
     const before = this.level;
     switch (message.type) {
-      case MessageType.DeviceInfo: {
+      case MessageType.DeviceInfo:
+      case MessageType.DeviceInfoUpdate: {
         const info = message['.deviceInfoMessage'];
         // A HomePod in a stereo pair names the pair as a cluster; its volume is the pair's.
         const output = info?.clusterID || info?.deviceUID;
-        if (typeof output === 'string' && output.length <= MAX_OUTPUT_ID && output !== this.output) {
+        if (typeof output === 'string' && output.length > 0 && output.length <= MAX_OUTPUT_ID && output !== this.output) {
           this.output = output;
           this.level = null;
-          this.asking = false;
+          this.query = undefined;
         }
         break;
       }
@@ -75,7 +82,7 @@ export class VolumeState {
     // An output that stops taking a level, as when headphones take over, leaves none to show.
     if (!this.takesLevel) {
       this.level = null;
-      this.asking = false;
+      this.query = undefined;
     }
     return this.level !== before;
   }
@@ -90,29 +97,33 @@ export class VolumeState {
   }
 
   /**
-   * The output to ask for its level: one that takes a level, whose level isn't known, and that
-   * isn't being asked already. A box says its level only as it changes, so it is asked once.
+   * The query for an output that takes a level, whose level isn't known, and that hasn't been
+   * asked already. Losing volume control invalidates the query even if the output stays the same.
    */
-  toAsk(): string | undefined {
-    if (this.asking || this.level !== null || !this.takesLevel) return undefined;
-    this.asking = true;
-    return this.output;
+  toAsk(): VolumeQuery | undefined {
+    const output = this.settable;
+    if (this.query || this.level !== null || output === undefined) return undefined;
+    this.query = { output };
+    return this.query;
+  }
+
+  isCurrent(query: VolumeQuery): boolean {
+    return query === this.query;
   }
 
   /**
-   * The box's answer for `output`; true where `level` changed. 0 isn't taken as a level: an Apple
-   * TV answers 0 for an output it doesn't know, and did while AirPods were its output. A change
-   * the box sends meanwhile wins.
+   * The box's answer to the query; true where `level` changed. An Apple TV can answer with an
+   * explicit 0 for an output it doesn't know. A change the box sends meanwhile wins.
    */
-  answered(output: string, volume: unknown): boolean {
+  answered(query: VolumeQuery, volume: unknown): boolean {
     const level = levelOf(volume);
-    if (output !== this.output || !this.takesLevel || this.level !== null || level === undefined || level === 0) return false;
+    if (!this.isCurrent(query) || this.level !== null || level === undefined || (volume === 0 && !this.homePod)) return false;
     this.level = level;
     return true;
   }
 
   /** The box didn't answer: the next message may ask again. */
-  failed(output: string): void {
-    if (output === this.output) this.asking = false;
+  failed(query: VolumeQuery): void {
+    if (this.isCurrent(query)) this.query = undefined;
   }
 }

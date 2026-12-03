@@ -48,20 +48,30 @@ describe('connectHomePod', () => {
     expect(box.hap.clients.size).toBe(0);
   });
 
-  it('opens with its volume already read', async () => {
-    const box = await homePod(0.42);
+  it.each([42, 0])('opens with its volume already read at %i', async level => {
+    const box = await homePod(level / 100);
     const player = kept(await connectHomePod(endpoint(box)));
-    expect(player.volume).toBe(42);
+    expect(player.volume).toBe(level);
   });
 
   it('sets its volume, and follows the level the HomePod then says', async () => {
     const box = await homePod(0.42);
+    box.handlers.delete(MessageType.SetVolume);
     const player = kept(await connectHomePod(endpoint(box)));
+    const levels: (number | null)[] = [];
+    player.on('change', () => levels.push(player.volume));
     await player.setVolume(30);
-    await until(() => player.volume === 30);
+    await until(() => box.received.some(each => each.type === MessageType.SetVolume));
     const sent = box.received.find(each => each.type === MessageType.SetVolume)?.['.setVolumeMessage'];
     expect(sent?.outputDeviceUID).toBe(box.outputId);
     expect(sent?.volume).toBeCloseTo(0.3);
+    expect(player.volume).toBe(42);
+    expect(levels).toEqual([]);
+
+    box.push({ type: MessageType.VolumeDidChange, '.volumeDidChangeMessage': { outputDeviceUID: box.outputId, volume: 0.32 } });
+    await until(() => levels.length > 0);
+    expect(player.volume).toBe(32);
+    expect(levels).toEqual([32]);
   });
 
   it('turns down a level outside 0 to 100', async () => {
