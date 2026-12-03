@@ -36,8 +36,7 @@ export class VerifyExchange {
     const m2 = readTlv(m2Body, 'Pair-verify M2');
     const error = m2[TlvTag.Error]?.[0];
     // The box's word is unsigned, but it is the only sign that a pairing was removed on it.
-    // Anything at its address can send it, so it's unproven.
-    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys", { proven: false });
+    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys");
     if (error !== undefined) throw new Refused(`The box refused pair-verify (error ${error})`);
     const serverPublicKey = m2[TlvTag.PublicKey];
     const sealedData = m2[TlvTag.EncryptedData];
@@ -62,7 +61,7 @@ export class VerifyExchange {
       valid = false;
     }
     // A box that was reset has a new long-term key and signs with it; so does another device.
-    if (!valid) throw new PairingLost("The box's signature doesn't match the key it paired with", { proven: false });
+    if (!valid) throw new PairingLost("The box's signature doesn't match the key it paired with");
 
     const id = Buffer.from(this.credentials.clientId);
     const proof = sign(null, Buffer.concat([this.publicKey, id, serverPublicKey]), ed25519PrivateKeyFromSeed(this.credentials.clientLTSK));
@@ -80,8 +79,8 @@ export class VerifyExchange {
   m4(m4Body: Buffer): Buffer {
     const m4 = readTlv(m4Body, 'Pair-verify M4');
     const error = m4[TlvTag.Error]?.[0];
-    // M2's signature proves who sent M2. M4's error is unsigned and unencrypted.
-    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys", { proven: false });
+    // M2's signature proves who sent M2, not this: M4's error is unsigned and unencrypted.
+    if (error === TlvError.Authentication) throw new PairingLost("The box doesn't know these keys");
     if (error !== undefined && error !== 0) throw new Refused(`The box refused pair-verify (error ${error})`);
     if (!this.secret) throw new Error('Pair-verify M4 before M3');
     return this.secret;

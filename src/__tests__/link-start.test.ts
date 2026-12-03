@@ -1,10 +1,10 @@
-/** Starting a Companion link where the box leaves its TV Remote session unanswered, and a lost pairing's proof. */
+/** Starting a Companion link where the box leaves its TV Remote session unanswered. */
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { CompanionLink } from '../companion/link.js';
 import type { CompanionChannel } from '../companion/connection.js';
 import type { OpackDict } from '../companion/opack.js';
-import { Closed, PairingLost, Refused, Unreachable } from '../errors.js';
+import { Closed, Refused, Unreachable } from '../errors.js';
 
 const info = { clientId: 'client', clientDeviceId: '02:00:00:00:00:01', name: 'Box', model: 'AppleTV14,1' };
 
@@ -71,9 +71,4 @@ describe('a TV Remote session the box leaves unanswered', () => {
     const link = new CompanionLink(new Channel(() => Promise.reject(new Closed('Companion closed'))), 60_000);
     await expect(link.start(info)).rejects.toThrow(Closed);
   });
-});
-
-it('takes a lost pairing as unproven unless it says otherwise', () => {
-  expect(new PairingLost('gone').proven).toBe(false);
-  expect(new PairingLost('gone', { proven: true }).proven).toBe(true);
 });

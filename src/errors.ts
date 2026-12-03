@@ -25,22 +25,13 @@ export class NotAllowed extends AppleHomeError {
 
 /**
  * The box no longer knows these keys, as it says, or its signature doesn't match the key it
- * paired with: it may have been reset, the pairing may have been removed, or another box answered.
- *
- * Pair-verify refusals are unauthenticated, even after the box signs an earlier reply. The library
- * reports these refusals and mismatched signatures with `proven: false`. Keep the saved keys and
- * keep trying until a new pairing replaces them.
+ * paired with: it may have been reset, the pairing may have been removed on it, or another device
+ * answered. Pair-verify's refusals are never signed or encrypted, so anything that answers at the
+ * box's address, or relays its traffic, can send one: keep the saved keys and keep trying until a
+ * new pairing replaces them.
  */
 export class PairingLost extends AppleHomeError {
   override name = 'PairingLost';
-  /** Whether the refusal itself came from the box these keys were paired with, as verified by the client. */
-  readonly proven: boolean;
-
-  /** Unproven unless `proven` says otherwise. */
-  constructor(message?: string, options?: ErrorOptions & { proven?: boolean }) {
-    super(message, options);
-    this.proven = options?.proven ?? false;
-  }
 }
 
 /** The box couldn't be reached, didn't answer in time, or the connection to it dropped. */
