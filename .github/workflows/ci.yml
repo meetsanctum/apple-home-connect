@@ -28,4 +28,5 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - run: npm pack --dry-run
+      - name: Check the package
+        run: bash scripts/check-package.sh "$RUNNER_TEMP/package"
