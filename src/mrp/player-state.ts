@@ -230,8 +230,10 @@ export class PlayerState {
     const active = this.activeClient === bundle && (client.active === undefined ? DEFAULT_PLAYER : client.active) === identifier;
     if (type === MessageType.SetState) {
       if (carriesState(payload)) player.hasState = true;
-      // A pause needs a rate from this report or a later one to override it.
-      if (payload.playbackState === PlaybackState.Paused) player.hasPlaybackRateSincePause = false;
+      // A rate given before a pause doesn't outlast it; one given while already paused stays.
+      if (payload.playbackState === PlaybackState.Paused && player.state.playbackState !== PlaybackState.Paused) {
+        player.hasPlaybackRateSincePause = false;
+      }
       for (const field of ['playbackState', 'displayName']) {
         if (payload[field] !== undefined) player.state[field] = cut(payload[field]);
       }

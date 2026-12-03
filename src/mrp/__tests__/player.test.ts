@@ -54,6 +54,25 @@ it.each([
   expect(player.playing.state).toBe('playing');
 });
 
+it('keeps the TV app playing where it repeats Paused after giving a rate', () => {
+  const { player, transport } = playerWithTransport();
+  transport.push({
+    type: MessageType.SetState,
+    '.setStateMessage': {
+      playerPath: tvAppPath,
+      playbackState: PlaybackState.Paused,
+      playbackQueue: { contentItems: [{ identifier: 'item', metadata: { playbackRate: 1 } }] },
+    },
+  });
+  expect(player.playing.state).toBe('playing');
+
+  transport.push({
+    type: MessageType.SetState,
+    '.setStateMessage': { playerPath: tvAppPath, playbackState: PlaybackState.Paused },
+  });
+  expect(player.playing.state).toBe('playing');
+});
+
 it('emits a pause when the TV app updates the active item to rate 0', () => {
   const { player, transport } = playerWithTransport();
   const states: PlayerState[] = [];

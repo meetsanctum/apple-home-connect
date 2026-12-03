@@ -4,7 +4,8 @@
 
 - The TV app is playing where it reports Paused at a rate above 0. It does so
   while an item starts, for about 45 s where a trailer plays first, and a
-  pause there gives Paused at rate 0 at once.
+  pause there gives Paused at rate 0 at once. Only a rate given with the
+  pause or after it counts: one kept from before it doesn't.
 
 ## 0.1.1
 
