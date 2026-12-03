@@ -1,4 +1,8 @@
 {
   "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // The package holds no sources, so maps would point at files it lacks.
+    "sourceMap": false
+  },
   "exclude": ["node_modules", "dist", "src/**/__tests__", "src/**/*.test.ts"]
 }

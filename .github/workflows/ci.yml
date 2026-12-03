@@ -28,4 +28,12 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - run: npm pack --dry-run
+      - name: Pack and inspect the archive
+        run: bash scripts/pack-package.sh "$RUNNER_TEMP/package"
+      - run: npm install --global --ignore-scripts npm@11.21.3
+      # Check the staging command even when the package version is already published.
+      - name: Dry-run npm staging
+        working-directory: ${{ runner.temp }}/package
+        run: npm stage publish ./package.tgz --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org --dry-run --offline
+      - name: Check the installed package
+        run: bash scripts/check-package.sh "$RUNNER_TEMP/package/package.tgz"
