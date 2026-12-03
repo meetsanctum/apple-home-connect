@@ -29,8 +29,8 @@ it.each([
   { remoteAddress: '192.0.2.2', localAddress: '192.0.2.1', peer: '192.0.2.2' },
   { remoteAddress: 'fe80::2%en1', localAddress: 'fe80::1', peer: 'fe80::2%en1' },
   { remoteAddress: 'fe80::2', localAddress: 'fe80::1%en1', peer: 'fe80::2%en1' },
-  { remoteAddress: 'fe80::2', localAddress: 'fe80::1', peer: 'fe80::2' },
-])('opens both side channels at $peer, the control socket peer', async ({ remoteAddress, localAddress, peer }) => {
+  { remoteAddress: 'fe80::2', localAddress: 'fe80::1', peer: 'speaker.local' },
+])('opens both side channels at $peer', async ({ remoteAddress, localAddress, peer }) => {
   const socket = Object.defineProperties(new Socket(), {
     remoteAddress: { value: remoteAddress },
     localAddress: { value: localAddress },
