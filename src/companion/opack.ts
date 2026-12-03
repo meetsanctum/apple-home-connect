@@ -3,6 +3,9 @@
  * OPACK is the compact binary serialization used for every Companion message body.
  */
 
+import { ProtocolError } from '../errors.js';
+import { MAX_OPACK_DEPTH } from '../limits.js';
+
 /**
  * Any value OPACK can carry. Integers decode as `number` when safe, else `bigint`;
  * UUIDs decode as 16-byte Buffers; dicts are Maps so keys keep their OPACK types.
@@ -282,10 +285,11 @@ function encodeDict(value: OpackDict, parts: Buffer[]): void {
 /**
  * Decode the first OPACK value in `buffer`, resolving object references.
  * Trailing bytes after that value are ignored.
- * @throws {Error} on an unknown tag, a bad object reference, or a truncated buffer
+ * @throws ProtocolError on an unknown tag, a bad object reference, a truncated buffer or nesting
+ *   deeper than MAX_OPACK_DEPTH
  */
 export function opackDecode(buffer: Buffer): OpackValue {
-  const result = decodeValue(buffer, 0, { objects: [], seen: new Set() });
+  const result = decodeValue(buffer, 0, { objects: [], seen: new Set(), depth: 0 });
   return result.value;
 }
 
@@ -301,6 +305,8 @@ interface DecodeContext {
   objects: OpackValue[];
   /** Encoded bytes (as latin1) of literals already in `objects`, to avoid duplicate slots. */
   seen: Set<string>;
+  /** Containers open around the value being decoded. */
+  depth: number;
 }
 
 /**
@@ -314,7 +320,7 @@ function decodeValue(buf: Buffer, offset: number, context: DecodeContext): Decod
     const width = tag <= 0xc0 ? 0 : tag - 0xc0;
     const index = width === 0 ? tag - 0xa0 : buf.readUIntLE(offset + 1, width);
     if (index >= objects.length) {
-      throw new Error(`OPACK: invalid object reference ${index}`);
+      throw new ProtocolError(`OPACK: invalid object reference ${index}`);
     }
     return { value: objects[index], offset: offset + 1 + width };
   }
@@ -322,12 +328,11 @@ function decodeValue(buf: Buffer, offset: number, context: DecodeContext): Decod
   const result = decodeLiteral(buf, offset, context);
   // subarray clamps a short read, so a literal claiming more bytes than remain would decode truncated.
   if (result.offset > buf.length) {
-    throw new Error('OPACK: unexpected end of buffer');
+    throw new ProtocolError('OPACK: unexpected end of buffer');
   }
   const value = result.value;
   // Deduplicate by encoded bytes rather than by value, so equal values with different
   // encodings (int 100 vs float 100.0, UUID vs data) keep separate reference slots.
-  // ponytail: latin1 key copies each literal once; switch to length-bucketed Buffer.equals if large replies get hot.
   if (result.offset - offset > 1 && !Array.isArray(value) && !(value instanceof Map)) {
     const key = buf.toString('latin1', offset, result.offset);
     if (!seen.has(key)) {
@@ -341,7 +346,7 @@ function decodeValue(buf: Buffer, offset: number, context: DecodeContext): Decod
 /** Decode one non-reference value at `offset`. Containers recurse through decodeValue. */
 function decodeLiteral(buf: Buffer, offset: number, context: DecodeContext): DecodeResult {
   if (offset >= buf.length) {
-    throw new Error('OPACK: unexpected end of buffer');
+    throw new ProtocolError('OPACK: unexpected end of buffer');
   }
 
   const tag = buf[offset];
@@ -466,59 +471,84 @@ function decodeLiteral(buf: Buffer, offset: number, context: DecodeContext): Dec
     return decodeDictTerminated(buf, offset + 1, context);
   }
 
-  throw new Error(`OPACK: unknown tag 0x${tag.toString(16)} at offset ${offset}`);
+  throw new ProtocolError(`OPACK: unknown tag 0x${tag.toString(16)} at offset ${offset}`);
+}
+
+/** Count one more container open; a value nested past the limit can only be an attack. */
+function enter(context: DecodeContext): void {
+  if (++context.depth > MAX_OPACK_DEPTH) throw new ProtocolError('OPACK nested deeper than its limit');
 }
 
 /** Decode an array whose item count was carried in the tag. */
 function decodeArrayN(buf: Buffer, offset: number, count: number, context: DecodeContext): DecodeResult {
-  const arr: OpackValue[] = [];
-  for (let i = 0; i < count; i++) {
-    const item = decodeValue(buf, offset, context);
-    arr.push(item.value);
-    offset = item.offset;
+  enter(context);
+  try {
+    const arr: OpackValue[] = [];
+    for (let i = 0; i < count; i++) {
+      const item = decodeValue(buf, offset, context);
+      arr.push(item.value);
+      offset = item.offset;
+    }
+    return { value: arr, offset };
+  } finally {
+    context.depth--;
   }
-  return { value: arr, offset };
 }
 
 /** Decode items until a terminator; a missing terminator at end of buffer is tolerated. */
 function decodeArrayTerminated(buf: Buffer, offset: number, context: DecodeContext): DecodeResult {
-  const arr: OpackValue[] = [];
-  while (offset < buf.length && buf[offset] !== TAG_TERMINATOR) {
-    const item = decodeValue(buf, offset, context);
-    arr.push(item.value);
-    offset = item.offset;
+  enter(context);
+  try {
+    const arr: OpackValue[] = [];
+    while (offset < buf.length && buf[offset] !== TAG_TERMINATOR) {
+      const item = decodeValue(buf, offset, context);
+      arr.push(item.value);
+      offset = item.offset;
+    }
+    if (offset < buf.length && buf[offset] === TAG_TERMINATOR) {
+      offset++;
+    }
+    return { value: arr, offset };
+  } finally {
+    context.depth--;
   }
-  if (offset < buf.length && buf[offset] === TAG_TERMINATOR) {
-    offset++;
-  }
-  return { value: arr, offset };
 }
 
 /** Decode a dict whose pair count was carried in the tag. */
 function decodeDictN(buf: Buffer, offset: number, count: number, context: DecodeContext): DecodeResult {
-  const dict: OpackDict = new Map();
-  for (let i = 0; i < count; i++) {
-    const key = decodeValue(buf, offset, context);
-    offset = key.offset;
-    const val = decodeValue(buf, offset, context);
-    offset = val.offset;
-    dict.set(key.value, val.value);
+  enter(context);
+  try {
+    const dict: OpackDict = new Map();
+    for (let i = 0; i < count; i++) {
+      const key = decodeValue(buf, offset, context);
+      offset = key.offset;
+      const val = decodeValue(buf, offset, context);
+      offset = val.offset;
+      dict.set(key.value, val.value);
+    }
+    return { value: dict, offset };
+  } finally {
+    context.depth--;
   }
-  return { value: dict, offset };
 }
 
 /** Decode pairs until a terminator; a missing terminator at end of buffer is tolerated. */
 function decodeDictTerminated(buf: Buffer, offset: number, context: DecodeContext): DecodeResult {
-  const dict: OpackDict = new Map();
-  while (offset < buf.length && buf[offset] !== TAG_TERMINATOR) {
-    const key = decodeValue(buf, offset, context);
-    offset = key.offset;
-    const val = decodeValue(buf, offset, context);
-    offset = val.offset;
-    dict.set(key.value, val.value);
+  enter(context);
+  try {
+    const dict: OpackDict = new Map();
+    while (offset < buf.length && buf[offset] !== TAG_TERMINATOR) {
+      const key = decodeValue(buf, offset, context);
+      offset = key.offset;
+      const val = decodeValue(buf, offset, context);
+      offset = val.offset;
+      dict.set(key.value, val.value);
+    }
+    if (offset < buf.length && buf[offset] === TAG_TERMINATOR) {
+      offset++;
+    }
+    return { value: dict, offset };
+  } finally {
+    context.depth--;
   }
-  if (offset < buf.length && buf[offset] === TAG_TERMINATOR) {
-    offset++;
-  }
-  return { value: dict, offset };
 }

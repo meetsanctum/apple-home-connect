@@ -2,6 +2,7 @@
 import { NowPlayingInfo } from '../now-playing-info.js';
 import { SupportedCommand } from '../supported-command.js';
 import { MessageType } from './messages.js';
+import { MAX_CLIENTS, MAX_PACKED_INFO, MAX_PLAYERS, MAX_QUEUE_ITEMS, MAX_TEXT } from '../limits.js';
 
 type Payload = Record<string, any>;
 interface Player {
@@ -33,17 +34,37 @@ export function carriesState(setState: Payload): boolean {
     Object.keys(setState.nowPlayingInfo ?? {}).length > 0;
 }
 
-/** Retain only fields that feed the normalized snapshot; opaque metadata must not pin a frame. */
+/**
+ * Retain only fields that feed the normalized snapshot; opaque metadata must not pin a frame,
+ * and text is cut to MAX_TEXT, since the counts alone don't bound what a box can make this keep.
+ */
 function retain(fields: Payload, names: readonly string[]): Payload {
   const retained: Payload = {};
   for (const name of names) {
-    if (Object.prototype.hasOwnProperty.call(fields, name)) retained[name] = fields[name];
+    if (!Object.prototype.hasOwnProperty.call(fields, name)) continue;
+    const value = fields[name];
+    retained[name] = cut(value);
   }
   return retained;
 }
 
+/** A string from the box, cut to MAX_TEXT; anything else as it is. */
+function cut<T>(value: T): T {
+  return (typeof value === 'string' && value.length > MAX_TEXT ? value.slice(0, MAX_TEXT) : value) as T;
+}
+
+/** What the snapshot reads of a client. */
+const CLIENT_FIELDS = ['bundleIdentifier', 'displayName'] as const;
+
+/** Items with packed now-playing info kept across all players: at most 512 KiB. */
+const MAX_PACKED_ITEMS = 8;
+
 const DIRECT_FIELDS = ['title', 'artist', 'album', 'duration', 'elapsedTime', 'playbackRate', 'repeatMode', 'shuffleMode', 'timestamp', 'uniqueIdentifier'] as const;
-const METADATA_FIELDS = ['title', 'duration', 'elapsedTime', 'playbackRate', 'trackArtistName', 'albumArtistName', 'albumName', 'elapsedTimeTimestamp', 'genre', 'contentIdentifier', 'iTunesStoreIdentifier', 'iTunesStoreSubscriptionIdentifier', 'iTunesStoreArtistIdentifier', 'iTunesStoreAlbumIdentifier', 'seriesName', 'mediaType', 'mediaSubType', 'seasonNumber', 'episodeNumber'] as const;
+const SNAPSHOT_FIELDS = ['title', 'duration', 'elapsedTime', 'playbackRate', 'genre', 'contentIdentifier',
+  'iTunesStoreIdentifier', 'iTunesStoreSubscriptionIdentifier', 'iTunesStoreArtistIdentifier',
+  'iTunesStoreAlbumIdentifier', 'seriesName', 'mediaType', 'mediaSubType', 'seasonNumber', 'episodeNumber',
+  'artworkAvailable', 'artworkIdentifier'] as const;
+const METADATA_FIELDS = [...SNAPSHOT_FIELDS, 'trackArtistName', 'albumArtistName', 'albumName', 'elapsedTimeTimestamp'] as const;
 
 /** A protobuf integer has a stable track identity only if its decoded form is lossless. */
 function stableIdentifier(value: unknown): string | undefined {
@@ -62,6 +83,22 @@ export class PlayerState {
   private activeClient?: string;
   private selected = false;
   private routed = false;
+  // Only the item at a player's queue location can appear in a snapshot.
+  private packedInfo = new Map<Player, Uint8Array>();
+
+  private retainPacked(player: Player, metadata: Payload | undefined, active: boolean): void {
+    if (!metadata || !Object.prototype.hasOwnProperty.call(metadata, 'nowPlayingInfoData')) return;
+    // A replacement clears the old value even where it isn't kept.
+    this.packedInfo.delete(player);
+    const data: unknown = metadata.nowPlayingInfoData;
+    if (!(data instanceof Uint8Array) || data.byteLength > MAX_PACKED_INFO) return;
+    if (this.packedInfo.size >= MAX_PACKED_ITEMS) {
+      if (!active) return;
+      this.packedInfo.delete(this.packedInfo.keys().next().value!);
+    }
+    // A copy of only these bytes, so they don't hold the whole frame they came in.
+    this.packedInfo.set(player, Uint8Array.prototype.slice.call(data));
+  }
 
   /** Current active-player commands; undefined means no advertisement has arrived. */
   get commands(): SupportedCommand[] | undefined {
@@ -100,11 +137,10 @@ export class PlayerState {
     const metadata = player?.items[player.location]?.metadata;
     const normalized: Payload = {};
     if (metadata) {
-      for (const field of ['title', 'duration', 'elapsedTime', 'playbackRate', 'genre', 'contentIdentifier',
-        'iTunesStoreIdentifier', 'iTunesStoreSubscriptionIdentifier', 'iTunesStoreArtistIdentifier',
-        'iTunesStoreAlbumIdentifier', 'seriesName', 'mediaType', 'mediaSubType', 'seasonNumber', 'episodeNumber']) {
+      for (const field of SNAPSHOT_FIELDS) {
         if (Object.prototype.hasOwnProperty.call(metadata, field)) normalized[field] = metadata[field];
       }
+      normalized.nowPlayingInfoData = this.packedInfo.get(player!);
       if (Object.prototype.hasOwnProperty.call(metadata, 'trackArtistName')) normalized.artist = metadata.trackArtistName;
       else if (Object.prototype.hasOwnProperty.call(metadata, 'albumArtistName')) normalized.artist = metadata.albumArtistName;
       if (Object.prototype.hasOwnProperty.call(metadata, 'albumName')) normalized.album = metadata.albumName;
@@ -128,14 +164,23 @@ export class PlayerState {
   update(type: number, payload: Payload): boolean {
     const path = payload.playerPath ?? {};
     const clientInfo = payload.client ?? path.client ?? {};
-    const bundle = clientInfo.bundleIdentifier ?? EMPTY_CLIENT;
+    const bundle: string = cut(clientInfo.bundleIdentifier ?? EMPTY_CLIENT);
     let client = this.clients.get(bundle);
+    // Removing a client this side never heard of changes nothing, and must not make room for it.
+    if (!client && type === MessageType.RemoveClient) return false;
     if (!client) {
-      client = { info: clientInfo, players: new Map() };
+      // A box has a few apps that play; past the limit the oldest that isn't playing goes.
+      if (this.clients.size >= MAX_CLIENTS) {
+        const oldest = [...this.clients.keys()].find(each => each !== this.activeClient);
+        if (oldest === undefined) return false;
+        for (const player of this.clients.get(oldest)!.players.values()) this.packedInfo.delete(player);
+        this.clients.delete(oldest);
+      }
+      client = { info: {}, players: new Map() };
       this.clients.set(bundle, client);
     }
-    client.info = { ...client.info, ...clientInfo };
-    const identifier = path.player?.identifier ?? DEFAULT_PLAYER;
+    client.info = { ...client.info, ...retain(clientInfo, CLIENT_FIELDS) };
+    const identifier: string = cut(path.player?.identifier ?? DEFAULT_PLAYER);
     if (type === MessageType.SetNowPlayingClient) {
       this.routed = true;
       this.selected = true;
@@ -144,18 +189,21 @@ export class PlayerState {
       return true;
     }
     if (type === MessageType.RemoveClient) {
+      for (const player of client.players.values()) this.packedInfo.delete(player);
       this.clients.delete(bundle);
       if (this.activeClient !== bundle) return false;
       this.activeClient = undefined;
       return true;
     }
     if (type === MessageType.SetNowPlayingPlayer) {
-      client.active = path.player?.identifier || null;
+      client.active = cut(path.player?.identifier) || null;
       if (!this.selected) { this.activeClient = bundle; this.selected = true; }
       if (this.activeClient === bundle) this.routed = true;
       return this.activeClient === bundle;
     }
     if (type === MessageType.RemovePlayer) {
+      const removed = client.players.get(identifier);
+      if (removed) this.packedInfo.delete(removed);
       client.players.delete(identifier);
       if (client.active === identifier) client.active = null;
       return this.activeClient === bundle;
@@ -167,22 +215,38 @@ export class PlayerState {
     if (type === MessageType.UpdateClient) return this.activeClient === bundle;
     let player = client.players.get(identifier);
     if (!player) {
+      if (client.players.size >= MAX_PLAYERS) {
+        const oldest = [...client.players.keys()].find(each => each !== client!.active);
+        if (oldest === undefined) return false;
+        this.packedInfo.delete(client.players.get(oldest)!);
+        client.players.delete(oldest);
+      }
       player = { state: {}, direct: {}, items: [], location: 0 };
       client.players.set(identifier, player);
     }
     if (!this.selected) { this.activeClient = bundle; this.selected = true; client.active = identifier; }
+    const active = this.activeClient === bundle && (client.active === undefined ? DEFAULT_PLAYER : client.active) === identifier;
     if (type === MessageType.SetState) {
       if (carriesState(payload)) player.hasState = true;
       for (const field of ['playbackState', 'displayName']) {
-        if (payload[field] !== undefined) player.state[field] = payload[field];
+        if (payload[field] !== undefined) player.state[field] = cut(payload[field]);
       }
       if (payload.playbackQueue !== undefined) {
         // Keep only snapshot fields; opaque queue blobs and artwork must not be retained.
-        player.items = (payload.playbackQueue.contentItems ?? []).map((item: Payload) => ({
+        let items: Payload[] = Array.isArray(payload.playbackQueue.contentItems) ? payload.playbackQueue.contentItems : [];
+        let location: number = payload.playbackQueue.location ?? 0;
+        // Past the limit only the item at the queue's location matters.
+        if (items.length > MAX_QUEUE_ITEMS) {
+          items = items[location] ? [items[location]!] : [];
+          location = 0;
+        }
+        player.items = items.map((item: Payload) => ({
           identifier: item.identifier,
           metadata: item.metadata ? retain(item.metadata, METADATA_FIELDS) : undefined,
         }));
-        player.location = payload.playbackQueue.location ?? 0;
+        player.location = location;
+        this.packedInfo.delete(player);
+        this.retainPacked(player, items[location]?.metadata, active);
         // Replaced queues must not inherit metadata from a previous track.
         player.direct = {};
         player.hasDirectMetadata = false;
@@ -195,6 +259,7 @@ export class PlayerState {
         if (nextIdentifier !== undefined && previousIdentifier !== undefined && nextIdentifier !== previousIdentifier) {
           player.direct = {};
           player.items = [];
+          this.packedInfo.delete(player);
         }
         player.direct = { ...player.direct, ...fields };
         if (Object.keys(directPayload).length > 0) player.hasDirectMetadata = true;
@@ -207,6 +272,7 @@ export class PlayerState {
           const changes = retain(item.metadata, METADATA_FIELDS);
           existing.metadata = { ...existing.metadata, ...changes };
           if (existing === player.items[player.location]) {
+            this.retainPacked(player, item.metadata, active);
             for (const field of ['title', 'duration', 'elapsedTime', 'playbackRate']) {
               if (Object.prototype.hasOwnProperty.call(changes, field)) delete player.direct[field];
             }
@@ -217,6 +283,6 @@ export class PlayerState {
         }
       }
     }
-    return this.activeClient === bundle && (client.active ?? DEFAULT_PLAYER) === identifier;
+    return active;
   }
 }

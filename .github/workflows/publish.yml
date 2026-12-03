@@ -1,26 +1,39 @@
-name: Publish to npm
+name: Publish
 
+# A version tag publishes that version to npm, with provenance, through npm's
+# trusted publishing: no token is stored in the repository.
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
+
+permissions:
+  contents: read
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment: npm
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          version: 9
-      - uses: actions/setup-node@v4
+          # The whole history, to check that the tag is on main.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: '24'
+          node-version: 24
           registry-url: https://registry.npmjs.org
-      - run: npm install --global npm@11
       - run: pnpm install --frozen-lockfile
+      - name: The tag matches package.json
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - name: The tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm build
+      # npm 11.5 or later publishes through trusted publishing.
+      - run: npm install --global npm@11
       - run: npm publish --provenance --access public

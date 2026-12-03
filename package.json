@@ -1,58 +1,60 @@
 {
-  "name": "node-appletv-remote",
-  "version": "0.5.0",
-  "description": "Pure Node.js Apple TV remote control library",
+  "name": "@meetsanctum/apple-home-connect",
+  "version": "0.1.0",
+  "description": "Pair with and control Apple TVs from Node.js: AirPlay and Companion pairing, power, volume steps and what's playing",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "type": "module",
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=24"
   },
   "scripts": {
-    "build": "npm run gen:proto && rm -rf dist && tsc",
+    "build": "node scripts/gen-proto.mjs && rm -rf dist && tsc -p tsconfig.build.json",
     "gen:proto": "node scripts/gen-proto.mjs",
-    "prepublishOnly": "npm run build",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
-  },
-  "bin": {
-    "atv": "dist/cli/index.js"
+    "test:watch": "vitest",
+    "check": "node scripts/check.mjs"
   },
   "files": [
     "dist",
     "!dist/**/__tests__",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "keywords": [
     "apple-tv",
-    "appletv",
     "airplay",
-    "remote",
-    "media-remote",
+    "companion",
     "mrp",
+    "media-remote",
     "homekit"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/energee/node-appletv-remote.git"
+    "url": "git+https://github.com/meetsanctum/apple-home-connect.git"
   },
   "bugs": {
-    "url": "https://github.com/energee/node-appletv-remote/issues"
+    "url": "https://github.com/meetsanctum/apple-home-connect/issues"
   },
-  "homepage": "https://github.com/energee/node-appletv-remote#readme",
+  "homepage": "https://github.com/meetsanctum/apple-home-connect#readme",
   "license": "MIT",
+  "packageManager": "pnpm@10.33.0",
   "dependencies": {
-    "@noble/ciphers": "^1.3.0",
-    "bonjour-service": "^1.3.0",
     "bplist-creator": "^0.1.1",
-    "bplist-parser": "^0.5.0",
     "fast-srp-hap": "^2.0.4",
-    "music-metadata": "^11.16.1",
     "protobufjs": "^8.8.1"
   },
   "devDependencies": {
     "@types/node": "^25.1.0",
+    "bplist-parser": "^0.5.0",
     "typescript": "^5.9.3",
     "vitest": "^4.0.18"
   }

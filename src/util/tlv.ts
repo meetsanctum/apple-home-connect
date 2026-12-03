@@ -51,12 +51,13 @@ export function tlvEncode(data: TlvData): Buffer {
 }
 
 /**
- * Decode TLV8 into a tag map, concatenating repeated items with the same tag (reassembling
- * fragmented values).
+ * Decode TLV8 into a tag map, joining repeated items with the same tag (reassembling
+ * fragmented values). Each tag's fragments are joined once, at the end, so a value of many
+ * fragments costs its size, not its size times its fragment count.
  * @throws if an item is truncated (header or value runs past the end of `buf`)
  */
 export function tlvDecode(buf: Buffer): TlvData {
-  const result: TlvData = {};
+  const fragments = new Map<number, Buffer[]>();
   let offset = 0;
   while (offset < buf.length) {
     if (offset + 2 > buf.length) throw new Error('TLV truncated: missing length byte');
@@ -64,12 +65,12 @@ export function tlvDecode(buf: Buffer): TlvData {
     const length = buf[offset + 1];
     if (offset + 2 + length > buf.length) throw new Error(`TLV truncated: tag ${tag} needs ${length} bytes`);
     const value = buf.subarray(offset + 2, offset + 2 + length);
-    if (result[tag]) {
-      result[tag] = Buffer.concat([result[tag]!, value]);
-    } else {
-      result[tag] = Buffer.from(value);
-    }
+    const parts = fragments.get(tag);
+    if (parts) parts.push(value);
+    else fragments.set(tag, [value]);
     offset += 2 + length;
   }
+  const result: TlvData = {};
+  for (const [tag, parts] of fragments) result[tag] = Buffer.concat(parts);
   return result;
 }

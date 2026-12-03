@@ -1,105 +1,122 @@
-# node-appletv-remote
+# apple-home-connect
 
-[![CI](https://github.com/energee/node-appletv-remote/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/energee/node-appletv-remote/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/node-appletv-remote)](https://www.npmjs.com/package/node-appletv-remote)
-[![downloads](https://img.shields.io/npm/dm/node-appletv-remote)](https://www.npmjs.com/package/node-appletv-remote)
-[![node](https://img.shields.io/node/v/node-appletv-remote)](./package.json)
-[![license](https://img.shields.io/npm/l/node-appletv-remote)](./LICENSE)
+Pair with and control Apple TVs from Node.js, on the local network:
 
-Control an Apple TV from Node.js, as a library or a CLI. It speaks AirPlay 2, MRP (Media Remote Protocol) and Companion Link over your local network, with no native dependencies.
+- **Pairing** with the code on the TV's screen, over AirPlay and over Companion.
+- **A Companion link**: whether the TV is on, whether it takes volume up and
+  down, its media controls, and its wake, sleep and volume buttons.
+- **A player**, MRP over AirPlay: what plays, in which app, how far along, its
+  picture, and play, pause, stop, next, previous and seek.
 
-I built this to learn how the Apple TV handshake works, and because the older Node libraries no longer work with current Apple TVs. Inspired by the original [node-appletv](https://github.com/evandcoleman/node-appletv).
+It needs Node.js 24 or later and has three dependencies. It finds no boxes
+itself: give it the address and port each service announces over Bonjour
+(`_airplay._tcp` and `_companion-link._tcp`), from any mDNS library.
 
-## Install
-
-```bash
-npm install node-appletv-remote      # library
-npm install -g node-appletv-remote   # `atv` CLI
+```sh
+npm install @meetsanctum/apple-home-connect
 ```
 
-Requires Node.js 20.19+ (ESM).
+## Pairing
 
-## Quick start
+Each service pairs on its own and leaves its own keys: AirPlay's open the
+player, Companion's open a link. The keys say which service they came from,
+in `service`; keys saved by another library, without it, still work, but in
+TypeScript add the field (`airplay` or `companion`). Keep the keys secret: they
+let anyone act as this client.
 
-```typescript
-import { scan, AppleTV } from 'node-appletv-remote';
+```ts
+import { pairCompanion, connectCompanion, WrongCode } from '@meetsanctum/apple-home-connect';
 
-const [device] = await scan({ until: d => d.name === 'Living Room' });
-const atv = new AppleTV(device);
-
-// First time only: a PIN appears on the TV. Store the credentials yourself.
-const pairing = await atv.startPairing();
-const credentials = await pairing.finish(pin);
-
-await atv.connect(credentials);
-await atv.playPause();                     // also up, down, select, menu, setVolume, ...
-console.log((await atv.getNowPlaying()).toString());
-atv.on('nowPlaying', info => console.log(info.toString()));
-await atv.close();
+const pairing = await pairCompanion({ address: '192.168.1.20', port: 49153 }, { name: 'My Remote' });
+// The TV now shows a four-digit code.
+try {
+  const keys = await pairing.finish(await askForCode());
+  save(keys);
+} catch (error) {
+  if (error instanceof WrongCode) { /* start again */ }
+}
 ```
 
-Apps, accounts, text input, and Companion-only navigation/media/volume/power control need a second, Companion pairing: `startCompanionPairing()` then `connectCompanion()`. A successful Companion control reply acknowledges acceptance, not a resulting UI, playback, volume, or power-state change; observe the normal state events separately. See the [library guide](https://github.com/energee/node-appletv-remote/blob/main/docs/library.md).
+`pairAirPlay` works the same way. A TV whose AirPlay access setting allows no
+pairing from the network throws `NotAllowed`.
 
-`DeviceSession` offers typed, per-operation routing over separately paired AirPlay, standalone
-MRP, Companion and legacy DMAP clients. It selects before sending and never replays a failed
-action through another protocol; see [routed sessions](docs/library.md#routed-sessions).
-This orchestration API is synthetic-peer verified; physical mixed-protocol validation is pending.
+## A Companion link
 
-## CLI
-
-```bash
-atv scan                          # find Apple TVs
-atv pair                          # AirPlay pairing (enter the PIN shown on the TV)
-atv companion-pair                # Companion pairing, needed for Companion-only controls/apps/accounts/text
-atv remote                        # interactive remote over configured paired protocols
-atv command play                  # one-shot routed control
-atv state                         # normalized now-playing snapshot
-atv volume 40                     # absolute volume when the selected provider advertises it
-atv app launch com.netflix.Netflix
-atv text set "search words"
-atv --help                        # every command
+```ts
+const link = await connectCompanion(
+  { address: '192.168.1.20', port: 49153, name: 'Living Room', model: 'AppleTV14,1' },
+  keys,
+);
+link.on('change', () => console.log(link.power, link.volume, link.controls));
+link.on('close', () => { /* the TV or the network ended it: connect again */ });
+await link.volumeUp();
 ```
 
-Credentials and endpoint hints use `~/.atv-storage.json`; every command takes an optional `deviceId` and defaults to the most recent eligible paired record. Legacy files are imported non-destructively. See the [CLI reference](https://github.com/energee/node-appletv-remote/blob/main/docs/cli.md).
+The link asks the TV something it must answer once a minute, so a TV that stops
+answering while its connection stays open is found and the link closes.
 
-## Tested on
+## A player
 
-| Model | Identifier | tvOS |
-|---|---|---|
-| Apple TV 4K | AppleTV6,2 | 26.6 |
-| Apple TV HD | AppleTV5,3 | 26.6 |
+```ts
+const player = await connectPlayer({ address: '192.168.1.20', port: 7000 }, airPlayKeys);
+console.log(player.playing.title, player.playing.state);
+player.on('change', () => render(player.playing));
+player.on('close', reason => { /* 'sleep' when the TV went to sleep */ });
+if (player.can('pause') === 'yes') await player.send('pause');
+const picture = await player.picture(600);
+```
 
-Other models and tvOS versions are untested; reports are welcome.
+## Errors
 
-## Status
+Device and connection errors extend `AppleHomeError`. They include `WrongCode`,
+`CodeExpired`, `NotAllowed`, `PairingLost` (the TV no longer knows the keys:
+pair again), `Unreachable`, `Sleeping`, `Refused`, `ProtocolError` and
+`Closed`. Invalid arguments throw `TypeError` or `RangeError`.
 
-"Verified" means checked on the models above (#30). Everything else is covered by protocol fixtures and loopback tests only.
+A TV says it doesn't know the keys before it proves who it is, so keep the
+saved keys until a new pairing replaces them.
 
-| Feature | Status |
-|---|---|
-| Discovery, AirPlay and Companion pairing | Verified |
-| Navigation/media/power over Companion alone | Navigation, play/pause and sleep/wake verified |
-| Navigation, media commands, button tap/double-tap/hold, touch swipes | Verified over MRP |
-| Apps, accounts, power state, app launch by URL | Verified; power is read from MRP, so a sleeping TV reports `off` |
-| Volume | Absolute set/read verified with AirPods output; TV speakers do not allow absolute volume |
-| Audio output routing | Add/remove verified; `setOutputDevices` and routing errors unverified (#46) |
-| IPv6 (global, ULA, link-local) | Verified for MRP and Companion |
-| AirPlay 2 audio streaming (`RaopStream`) | Verified, incl. WAV input, ffmpeg-decoded MP3 and cancel; remote (URL) input unverified; RAOP text/artwork/progress requests accepted but not displayed on tvOS 26.6 (#22, #80) |
-| Text entry and text-focus events | Verified (focus, set, clear) |
-| Media URL and temporary local-file playback | HLS verified; progressive MP4 does not play on these two models on tvOS 26.6 ([known limitation](https://github.com/energee/node-appletv-remote/blob/main/docs/audio-and-playback.md#known-limitations)) |
-| Legacy Apple TV 2/3 (DMAP), legacy RAOP receivers, HomePods | Unverified, no hardware available |
-| Standalone MRP (tvOS < 15), Companion-only devices | Unverified, no hardware available |
+## Logging and recording
 
-## Documentation
+Nothing is written to stdout or stderr. Pass `logger` with `debug` and `warn`
+to see what the library does, and `recorder` to receive decrypted, decoded
+messages on a connection. Entries that exceed the recording limit are skipped.
 
-- [Changelog](https://github.com/energee/node-appletv-remote/blob/main/CHANGELOG.md): what changed in each release, breaking changes and known limitations
-- [CLI reference](https://github.com/energee/node-appletv-remote/blob/main/docs/cli.md): every command, device selection, timing knobs
-- [Library guide](https://github.com/energee/node-appletv-remote/blob/main/docs/library.md): pairing, remote control, now-playing state, Companion, lifecycle, gestures, routing, events
-- [Media URL playback and audio streaming](https://github.com/energee/node-appletv-remote/blob/main/docs/audio-and-playback.md): `AirPlayPlaybackSession` (`playUrl` and `playFile`), `RaopStream`, `wavPcm`, `extractRaopMetadata`, `LegacyPairSetup`
-- [Legacy Apple TV 2/3 (DMAP)](https://github.com/energee/node-appletv-remote/blob/main/docs/dmap.md)
-- [Internals](https://github.com/energee/node-appletv-remote/blob/main/docs/internals.md): protocol stack, discovery association rules, raw Companion messages
-- [Contributing](https://github.com/energee/node-appletv-remote/blob/main/CONTRIBUTING.md)
+```ts
+import { createRecording, scrub } from '@meetsanctum/apple-home-connect';
 
-## License
+const { recorder, entries } = createRecording();
+const link = await connectCompanion(endpoint, keys, { recorder });
+// …
+const safeToShare = scrub(entries); // names, ids, titles and keys replaced
+```
 
-MIT
+## Limits
+
+A device on the network can pose as a TV until it proves its keys, so the
+library holds what it takes before then to a few kilobytes, and after it still
+limits frames, messages, nesting and how many players and queue items it keeps.
+The limits are in [`src/limits.ts`](src/limits.ts).
+
+## Checking against a real TV
+
+```sh
+pnpm build
+node scripts/check.mjs --keys box.json --address 192.168.1.20 --companion-port 49153 --record recording.json
+```
+
+It opens a link and a player, says what each reports, watches for changes and
+closes, changing nothing on the TV. A command such as `--command pause` needs
+`--yes` too. `--record` writes the session, scrubbed, with what the library
+made of it; recordings in `src/__tests__/recordings` are replayed by the tests.
+
+## Credits
+
+This library began as a fork of
+[node-appletv-remote](https://github.com/energee/node-appletv-remote) 0.5.0, whose pairing, encryption, OPACK and MRP layers it keeps. The
+protocols were worked out by [pyatv](https://github.com/postlund/pyatv) and the
+people around it.
+
+## Licence
+
+[MIT](LICENSE).

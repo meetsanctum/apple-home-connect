@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import bplistCreator from 'bplist-creator';
 import { encodeVarint, decodeVarint, buildDataStreamFrame, parseDataStreamFrame } from '../data-stream.js';
+import { MRPMessage } from '../../mrp/messages.js';
 
 describe('varint encoding', () => {
   it('encodes and decodes single-byte values', () => {
@@ -45,6 +46,18 @@ describe('DataStream framing', () => {
     expect(parseDataStreamFrame(buildDataStreamFrame(...messages))?.protobufMessages).toEqual(messages);
   });
 
+  it('delivers a length-prefixed error reply with no type', () => {
+    const reply = MRPMessage.encode({ identifier: 'abcd', errorCode: 35 });
+    expect(reply.length).toBe(8); // The same byte also starts an unprefixed typed envelope.
+    const update = Buffer.from([8, 15]);
+    expect(parseDataStreamFrame(buildDataStreamFrame(reply, update))?.protobufMessages).toEqual([reply, update]);
+  });
+
+  it('keeps unprefixed messages whose type value also equals the type tag', () => {
+    const message = MRPMessage.encode({ type: 8, identifier: 'unprefixed' });
+    expect(parseDataStreamFrame(frameWithData(message))?.protobufMessages).toEqual([message]);
+  });
+
   it.each([
     ['a zero-length entry', [2, 8, 15, 0, 0, 0], [[8, 15]]],
     ['an unterminated length varint', [2, 8, 15, 0x81], [[8, 15]]],
@@ -84,4 +97,34 @@ it.each([0, 1, 31])('rejects totalSize %s smaller than its DataStream header', (
   const bytes = Buffer.alloc(32);
   bytes.writeUInt32BE(size);
   expect(() => parseDataStreamFrame(bytes)).toThrow(/size|header/i);
+});
+
+/** A property list of arrays, each holding `fanOut` references to the next: tiny, but exponential to expand. */
+function sharedArrays(depth: number, fanOut: number): Buffer {
+  const objects: Buffer[] = [];
+  for (let level = 0; level < depth; level++) objects.push(Buffer.from([0xa0 | fanOut, ...Array<number>(fanOut).fill(level + 1)]));
+  objects.push(Buffer.from([0x10, 0x01]));
+  const header = Buffer.from('bplist00', 'latin1');
+  const offsets: number[] = [];
+  let at = header.length;
+  for (const each of objects) { offsets.push(at); at += each.length; }
+  const trailer = Buffer.alloc(32);
+  trailer[6] = 2;
+  trailer[7] = 1;
+  trailer.writeBigUInt64BE(BigInt(objects.length), 8);
+  trailer.writeBigUInt64BE(BigInt(at), 24);
+  const table = Buffer.alloc(objects.length * 2);
+  offsets.forEach((offset, i) => table.writeUInt16BE(offset, i * 2));
+  return Buffer.concat([header, ...objects, table, trailer]);
+}
+
+it('reads a frame of shared references at once, without expanding them', () => {
+  const plist = sharedArrays(12, 10);
+  const header = Buffer.alloc(32);
+  header.writeUInt32BE(32 + plist.length, 0);
+  header.write('sync', 4, 'ascii');
+  const started = performance.now();
+  const frame = parseDataStreamFrame(Buffer.concat([header, plist]), 0);
+  expect(performance.now() - started).toBeLessThan(100);
+  expect(frame?.protobufMessages).toEqual([]);
 });

@@ -4,7 +4,13 @@
  */
 
 import bplistCreator from 'bplist-creator';
-import { parseBuffer } from 'bplist-parser';
+import { MAX_DATA_FRAME } from '../limits.js';
+import { parsePlist } from './plist.js';
+
+/** What reading one frame's property list may cost: its bytes, copied, and its objects. */
+const PLIST_WORK = 2 * MAX_DATA_FRAME;
+import { ProtocolError } from '../errors.js';
+import { MRPMessage } from '../mrp/messages.js';
 
 /** Encode a non-negative integer (up to 2^32 - 1) as a protobuf-style unsigned varint. */
 export function encodeVarint(value: number): Buffer {
@@ -39,32 +45,45 @@ export function decodeVarint(buf: Buffer, offset = 0): { value: number; bytesRea
 
 /**
  * Read one varint-length-prefixed entry at `offset`. Returns null while the prefix or body is
- * incomplete; throws on a prefix over 4 bytes or a length over 16 MiB, which never complete.
+ * incomplete; throws on a prefix over 4 bytes or a length over a frame's limit, which never complete.
  */
 export function readLengthPrefixed(buf: Buffer, offset = 0): { data: Buffer; next: number } | null {
   const { value: size, bytesRead: prefix } = decodeVarint(buf, offset);
-  if (prefix > 4 || size > 16 * 1024 * 1024) throw new Error('MRP frame too large');
+  if (prefix > 4 || size > MAX_DATA_FRAME) throw new ProtocolError('An MRP message is over the limit');
   if (prefix === 0 || buf[offset + prefix - 1] & 0x80 || buf.length < offset + prefix + size) return null;
   return { data: buf.subarray(offset + prefix, offset + prefix + size), next: offset + prefix + size };
 }
 
 /**
- * Split DataStream `params.data` into protobufs: an entry starting
- * with 0x08 (the ProtocolMessage `type` tag, never a valid length here) is the unprefixed rest of the
- * payload. Stops, keeping earlier messages, at an incomplete entry or one not starting with 0x08.
+ * Split DataStream `params.data` into protobufs. A prefixed envelope can carry a type or a
+ * correlated error without a type. An unprefixed envelope with the type tag takes the rest.
  */
 function splitProtobufs(data: Buffer): Buffer[] {
   const messages: Buffer[] = [];
   try {
     for (let offset = 0; offset < data.length;) {
-      if (data[offset] === 0x08) { messages.push(data.subarray(offset)); break; }
       const entry = readLengthPrefixed(data, offset);
-      if (!entry || entry.data[0] !== 0x08) break;
-      messages.push(entry.data);
-      offset = entry.next;
+      const startsWithType = data[offset] === 0x08;
+      if (entry && ((!startsWithType && entry.data[0] === 0x08) || isUntypedError(entry.data))) {
+        messages.push(entry.data);
+        offset = entry.next;
+        continue;
+      }
+      if (startsWithType) messages.push(data.subarray(offset));
+      break;
     }
   } catch { /* oversized prefix: keep earlier messages */ }
   return messages;
+}
+
+function isUntypedError(data: Buffer): boolean {
+  if (data[0] === 0x08) return false;
+  try {
+    const { type, identifier, errorCode } = MRPMessage.decode(data);
+    return type === undefined && Boolean(identifier) && errorCode !== undefined && errorCode !== 0;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -129,14 +148,14 @@ export interface ParsedDataStreamFrame {
 
 /**
  * Parse one frame starting at `offset`. Returns null if the buffer does not yet hold the
- * whole frame; sizes smaller than the header or above 16 MiB throw. Plist parse errors are swallowed and reported as a frame with no protobufs.
+ * whole frame; sizes smaller than the header or above MAX_DATA_FRAME throw ProtocolError. A property list that can't be read gives a frame with no protobufs.
  */
 export function parseDataStreamFrame(buf: Buffer, offset = 0): ParsedDataStreamFrame | null {
   if (buf.length - offset < HEADER_SIZE) return null;
 
   const totalSize = buf.readUInt32BE(offset);
-  if (totalSize > 16 * 1024 * 1024) throw new Error('DataStream size limit exceeded');
-  if (totalSize < HEADER_SIZE) throw new Error(`DataStream size ${totalSize} is smaller than its header`);
+  if (totalSize > MAX_DATA_FRAME) throw new ProtocolError(`A DataStream frame of ${totalSize} bytes is over the limit`);
+  if (totalSize < HEADER_SIZE) throw new ProtocolError(`A DataStream frame of ${totalSize} bytes is smaller than its header`);
   if (buf.length - offset < totalSize) return null;
 
   const messageTypeStr = buf.subarray(offset + 4, offset + 8).toString('ascii');
@@ -149,21 +168,15 @@ export function parseDataStreamFrame(buf: Buffer, offset = 0): ParsedDataStreamF
 
   const plistBuf = buf.subarray(offset + HEADER_SIZE, offset + totalSize);
 
-  try {
-    const parsed = parseBuffer(plistBuf);
-    const payload = parsed[0] as Record<string, unknown>;
-    const params = payload?.params as Record<string, unknown> | undefined;
-    const data = params?.data as Buffer | undefined;
-
-    if (!data) {
-      // Empty payload (e.g., rply with just {})
-      return { messageType, protobufMessages: [], seqno, totalSize };
-    }
-
-    return { messageType, protobufMessages: splitProtobufs(data), seqno, totalSize };
-  } catch {
+  // A bounded reader: a few bytes of shared references would otherwise cost exponential work.
+  const payload = parsePlist(plistBuf, PLIST_WORK);
+  const params = payload instanceof Map ? payload.get('params') : undefined;
+  const data = params instanceof Map ? params.get('data') : undefined;
+  if (!(data instanceof Uint8Array)) {
+    // An empty payload, as a rply's, or one that couldn't be read.
     return { messageType, protobufMessages: [], seqno, totalSize };
   }
+  return { messageType, protobufMessages: splitProtobufs(Buffer.from(data.buffer, data.byteOffset, data.byteLength)), seqno, totalSize };
 }
 
 /** Build a header-only "rply" frame acknowledging the received sync frame with `seqno`. */
