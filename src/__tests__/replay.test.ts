@@ -5,12 +5,13 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connectCompanion, connectPlayer, pairAirPlay, pairCompanion } from '../index.js';
 import { createRecording, fromJson, scrub, toJson, type Recorded } from '../record.js';
 import { nowPlayingDataOf, packNowPlayingData } from '../mrp/packed-info.js';
-import { replay, type RecordingFile } from '../replay.js';
-import { MessageType } from '../mrp/messages.js';
+import { replay, ReplayMrp, type RecordingFile } from '../replay.js';
+import { MRPMessage, MessageType } from '../mrp/messages.js';
+import { MrpRefused, MrpSession } from '../mrp/session.js';
 import { FakeAirPlay, FakeCompanion, FakeHap } from './fake-box.js';
 import type { OpackValue } from '../companion/opack.js';
 
@@ -73,6 +74,25 @@ describe('recordings of real boxes', () => {
       const file = JSON.parse(readFileSync(join(dir, name), 'utf8')) as RecordingFile;
       expect(await replay(file.entries, { name: 'Box', model: file.box.model })).toEqual(file.expected);
     });
+  }
+});
+
+it.each(['DeviceInfo', 'PlaybackQueueRequest'])('rejects an unmatched MRP %s request without waiting', async type => {
+  vi.useFakeTimers();
+  const session = new MrpSession(new ReplayMrp([]), { clientId: 'client', name: 'Replay' });
+  try {
+    const request = type === 'DeviceInfo'
+      ? session.start()
+      : session.request(MRPMessage.playbackQueueRequest(), MessageType.SetState);
+    const result = request.catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+    const error = await result;
+    expect(error).toBeInstanceOf(MrpRefused);
+    expect(error).toHaveProperty('message', expect.stringContaining(`The recording has no MRP ${type} request`));
+  } finally {
+    session.close();
+    vi.useRealTimers();
   }
 });
 

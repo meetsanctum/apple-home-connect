@@ -86,7 +86,7 @@ export class MrpSession extends EventEmitter {
   /** Send a message that gets no reply. */
   send(message: Buffer): Promise<void> {
     if (this.closed) return Promise.reject(new Closed('The player is closed'));
-    this.record('out', MRPMessage.decode(message));
+    if (this.options.recorder) this.record('out', MRPMessage.decode(message));
     return this.transport.send(message);
   }
 

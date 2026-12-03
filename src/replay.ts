@@ -8,7 +8,7 @@ import { EventEmitter } from 'node:events';
 import { CompanionLink } from './companion/link.js';
 import { MrpSession, type MrpTransport } from './mrp/session.js';
 import { MrpPlayer } from './mrp/player.js';
-import { MRPMessage } from './mrp/messages.js';
+import { MRPMessage, MessageType } from './mrp/messages.js';
 import { fromJson, type Recorded } from './record.js';
 import { Closed, Refused, Unreachable } from './errors.js';
 import type { CompanionChannel, CompanionEvent } from './companion/connection.js';
@@ -163,6 +163,18 @@ export class ReplayMrp extends EventEmitter implements MrpTransport {
         }
       });
       return;
+    }
+    if (sent.identifier) {
+      const type = MessageType[sent.type ?? -1] ?? sent.type ?? 'unknown';
+      queueMicrotask(() => {
+        if (this.closed) return;
+        this.emit('message', MRPMessage.encode({
+          type: sent.type, // The DeviceInfo waiter matches by type.
+          identifier: sent.identifier,
+          errorCode: 1,
+          errorDescription: `The recording has no MRP ${type} request`,
+        }));
+      });
     }
   }
 
