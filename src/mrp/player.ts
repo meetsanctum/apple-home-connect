@@ -37,6 +37,7 @@ export class MrpPlayer extends EventEmitter implements Player {
   private readonly sound: VolumeState;
   /** The question for the box's level, while one is open. */
   private asking?: { done?: Promise<void> };
+  /** How many volume questions have ended, answered or not: opening waits for the first two. */
   private volumeRounds = 0;
   private info = new NowPlayingInfo({ hasPlayback: false }, {});
   private ended: PlayerClose | null = null;
