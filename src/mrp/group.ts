@@ -16,21 +16,23 @@ export class GroupState {
   /** The box's own output, the one leaving a session names. */
   device?: string;
   private groupId?: string;
-  private airplay?: boolean;
+  private airplay = false;
   /** The id of the AirPlay session it plays in, or null where it plays on its own. */
-  group: string | null = null;
+  get group(): string | null {
+    return this.airplay ? this.groupId ?? null : null;
+  }
 
   /** Apply one message from the box; true where `group` changed. */
   update(message: ProtocolMessage): boolean {
     if (message.type !== MessageType.DeviceInfo && message.type !== MessageType.DeviceInfoUpdate) return false;
     const info = message['.deviceInfoMessage'];
     if (!info) return false;
-    // An update carries what changed: a field it leaves out keeps its value.
-    if ('deviceUID' in info) this.device = idOf(info.deviceUID);
-    if ('groupUID' in info) this.groupId = idOf(info.groupUID);
-    if ('isAirplayActive' in info) this.airplay = info.isAirplayActive === true;
     const before = this.group;
-    this.group = this.airplay === true ? this.groupId ?? null : null;
+    const full = message.type === MessageType.DeviceInfo;
+    // An update carries what changed: a field it leaves out keeps its value.
+    if (full || 'deviceUID' in info) this.device = idOf(info.deviceUID);
+    if (full || 'groupUID' in info) this.groupId = idOf(info.groupUID);
+    if (full || 'isAirplayActive' in info) this.airplay = info.isAirplayActive === true;
     return this.group !== before;
   }
 }

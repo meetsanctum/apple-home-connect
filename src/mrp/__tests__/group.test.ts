@@ -33,8 +33,21 @@ describe('a box in an AirPlay session', () => {
     group.update(info(inSession));
     expect(group.update(update({ logicalDeviceCount: 1 }))).toBe(false);
     expect(group.group).toBe('session');
+    expect(group.device).toBe('speaker');
     expect(group.update(update({ groupUID: 'another' }))).toBe(true);
     expect(group.group).toBe('another');
+  });
+
+  it('clears group fields omitted from a full report', () => {
+    const group = new GroupState();
+    group.update(info(inSession));
+    expect(group.update(info({ isAirplayActive: true }))).toBe(true);
+    expect(group.group).toBeNull();
+    expect(group.device).toBeUndefined();
+
+    group.update(info(inSession));
+    expect(group.update(info({ groupUID: 'session' }))).toBe(true);
+    expect(group.group).toBeNull();
   });
 
   it('is not changed by other messages', () => {

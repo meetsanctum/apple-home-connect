@@ -100,6 +100,7 @@ export enum ConnectionState {
 // time. To use another message, add its file to PROTO_FILES in scripts/gen-proto.mjs.
 let root: protobuf.Root | null = null;
 const types = new Map<string, protobuf.Type>();
+let incomingProtocolMessage: protobuf.Type | undefined;
 
 function lookupType(name: string): protobuf.Type {
   let type = types.get(name);
@@ -109,6 +110,17 @@ function lookupType(name: string): protobuf.Type {
     types.set(name, type);
   }
   return type;
+}
+
+function lookupIncomingProtocolMessage(): protobuf.Type {
+  if (!incomingProtocolMessage) {
+    const schema = MRP_SCHEMA as protobuf.INamespace;
+    const nested = { ...schema.nested };
+    // Treat the outbound routing extension as an unknown field so the reader skips its payload.
+    delete nested.modifyOutputContextRequestMessage;
+    incomingProtocolMessage = protobuf.Root.fromJSON({ ...schema, nested }).lookupType('ProtocolMessage');
+  }
+  return incomingProtocolMessage;
 }
 
 /** What this client tells the box about itself in DeviceInfo, as the TV Remote app does. */
@@ -227,10 +239,10 @@ export const MRPMessage = {
   /**
    * A ProtocolMessage as a plain object, extensions under '.fooMessage' keys. Only fields on the
    * wire are set, so `'field' in message` means the box sent it. Enums stay numbers, 64-bit
-   * integers decimal strings, and bytes Buffers.
+   * integers decimal strings, and bytes Buffers. Incoming messages skip the outbound routing extension.
    */
-  decode(data: Uint8Array): ProtocolMessage {
-    const message = lookupType('ProtocolMessage');
+  decode(data: Uint8Array, direction: 'in' | 'out' = 'out'): ProtocolMessage {
+    const message = direction === 'in' ? lookupIncomingProtocolMessage() : lookupType('ProtocolMessage');
     return message.toObject(message.decode(data), { longs: String }) as ProtocolMessage;
   },
 

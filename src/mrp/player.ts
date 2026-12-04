@@ -180,8 +180,9 @@ export class MrpPlayer extends EventEmitter implements Player {
 
   async leaveGroup(): Promise<void> {
     if (this.ended) throw new Closed('The player is closed');
+    if (this.airplay.group === null) throw new Refused('The box plays in no AirPlay session');
     const device = this.airplay.device;
-    if (this.airplay.group === null || device === undefined) throw new Refused('The box plays in no AirPlay session');
+    if (device === undefined) throw new Refused('The box did not report a usable AirPlay output ID');
     try {
       await this.session.request(MRPMessage.leaveOutputContext(device), undefined);
     } catch (error) {

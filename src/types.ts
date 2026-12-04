@@ -177,7 +177,8 @@ export interface Player {
    * others in `group` play on. A HomePod stops some seconds later, then reports `group` null; in
    * a paused session it takes the request and stays, so `group` says which happened. Pause, play
    * and skip, by contrast, reach the whole session.
-   * @throws Refused where it plays in no AirPlay session or the box turns it down, Unreachable or Closed
+   * @throws Refused where it plays in no AirPlay session, reports no usable output ID, or turns
+   * the request down, Unreachable or Closed
    */
   leaveGroup(): Promise<void>;
   close(): void;

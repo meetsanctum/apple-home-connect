@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { expect, it, vi } from 'vitest';
 import { PlaybackState } from '../../now-playing-info.js';
+import { Refused } from '../../errors.js';
+import { createRecording } from '../../record.js';
 import type { PlayerState } from '../../types.js';
 import { MRPMessage, MessageType, MRP_ERROR_NO_NOW_PLAYING_CLIENT } from '../messages.js';
 import { TRACK_CHANGE_MS } from '../homepod-reports.js';
@@ -53,6 +55,54 @@ function sendTrack(transport: TestTransport, title: string, duration: number, el
     },
   });
 }
+
+it('refuses to leave a session when the box reports no output ID', async () => {
+  const { player, transport } = playerWithTransport();
+  transport.push({ type: MessageType.DeviceInfo, '.deviceInfoMessage': { deviceUID: 'speaker', groupUID: 'session', isAirplayActive: true } });
+  transport.push({ type: MessageType.DeviceInfo, '.deviceInfoMessage': { groupUID: 'session', isAirplayActive: true } });
+
+  expect(player.group).toBe('session');
+  const leave = player.leaveGroup();
+  await expect(leave).rejects.toThrow(Refused);
+  await expect(leave).rejects.toThrow('The box did not report a usable AirPlay output ID');
+  expect(transport.requests).toEqual([]);
+});
+
+it('resolves a leave request on acknowledgment while a paused HomePod stays in the group', async () => {
+  const { player, transport } = playerWithTransport(undefined, true);
+  try {
+    transport.push({ type: MessageType.DeviceInfo, '.deviceInfoMessage': { deviceUID: 'speaker', groupUID: 'session', isAirplayActive: true } });
+    transport.push({ type: MessageType.SetState, '.setStateMessage': { playerPath, playbackState: PlaybackState.Paused } });
+    expect(player.playing.state).toBe('paused');
+    expect(player.group).toBe('session');
+
+    const leave = player.leaveGroup();
+    const [request] = transport.requests;
+    expect(request?.type).toBe(MessageType.ModifyOutputContextRequest);
+    transport.push({ type: 0, identifier: request!.identifier });
+
+    await expect(Promise.race([leave, flush().then(() => 'pending')])).resolves.toBeUndefined();
+    expect(player.group).toBe('session');
+  } finally {
+    player.close();
+  }
+});
+
+it('records routing fields only on outgoing requests', async () => {
+  const transport = new TestTransport();
+  const { recorder, entries } = createRecording();
+  const session = new MrpSession(transport, { clientId: 'client', name: 'Test', recorder });
+  const bytes = MRPMessage.leaveOutputContext('speaker');
+  await session.send(bytes);
+  transport.emit('message', bytes);
+
+  const envelope = { type: MessageType.ModifyOutputContextRequest, identifier: transport.requests[0]!.identifier };
+  expect(entries.map(({ direction, message }) => ({ direction, message }))).toEqual([
+    { direction: 'out', message: { ...envelope, '.modifyOutputContextRequestMessage': { type: 1, clusterAwareRemovingDevices: ['speaker'] } } },
+    { direction: 'in', message: envelope },
+  ]);
+  session.close();
+});
 
 it('withholds a borrowed HomePod duration until the new item reports one', () => {
   const { player, transport } = playerWithTransport(undefined, true);

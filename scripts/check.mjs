@@ -134,7 +134,7 @@ async function send(command) {
       else if (command === 'leave') await player.leaveGroup();
       else await player.send(command);
     }
-    pass(`Command ${command}`);
+    pass(command === 'leave' ? 'Leave request accepted' : `Command ${command}`);
   } catch (error) {
     fail(`Command ${command}`, error);
   }

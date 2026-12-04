@@ -289,13 +289,13 @@ describe('connectPlayer', () => {
     box.airplayGroup = 'session-1';
     const player = kept(await connectPlayer(endpoint(box), keys));
     expect(player.group).toBe('session-1');
-    let changes = 0;
-    player.on('change', () => { changes++; });
+    const groups: (string | null)[] = [];
+    player.on('change', () => groups.push(player.group));
     await player.leaveGroup();
     const request = box.received.find(each => each.type === MessageType.ModifyOutputContextRequest)!;
     expect(request['.modifyOutputContextRequestMessage']).toEqual({ type: 1, clusterAwareRemovingDevices: [box.outputId] });
     await until(() => player.group === null);
-    expect(changes).toBeGreaterThan(0);
+    expect(groups).toEqual([null]);
     await expect(player.leaveGroup()).rejects.toThrow(Refused);
     expect(box.received.filter(each => each.type === MessageType.ModifyOutputContextRequest)).toHaveLength(1);
   });
@@ -305,7 +305,9 @@ describe('connectPlayer', () => {
     box.airplayGroup = 'session-1';
     const player = kept(await connectPlayer(endpoint(box), keys));
     box.handlers.set(MessageType.ModifyOutputContextRequest, () => [{ errorCode: 25 }]);
-    await expect(player.leaveGroup()).rejects.toThrow(/refused to leave its AirPlay session: error 25/);
+    const leave = player.leaveGroup();
+    await expect(leave).rejects.toThrow(Refused);
+    await expect(leave).rejects.toThrow(/refused to leave its AirPlay session: error 25/);
     expect(player.group).toBe('session-1');
   });
 

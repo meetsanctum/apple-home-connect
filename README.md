@@ -116,7 +116,7 @@ them on to the phone. `leaveGroup()` takes one speaker out, as the phone's
 speaker picker does: it stops, the others play on, and a HomePod reports
 `group` null some seconds later. In a paused session a HomePod takes the
 request and stays: `group` says which happened. It throws `Refused` where the
-box plays in no session or turns it down.
+box plays in no session, reports no usable output ID, or turns the request down.
 
 ```ts
 if (kitchen.group !== null && kitchen.group === livingRoom.group) {
@@ -177,8 +177,11 @@ watches for changes and closes, changing nothing on the box. A command such as
 `--command pause`, or `--command volume --level 30`, needs `--yes` too. A
 Companion command, such as `--command wake`, goes before the player opens,
 `--player-after 2` seconds later; each `--then pause@25` goes that many seconds
-into the watch. `--then leave@5` takes a HomePod out of its AirPlay session. `--record` writes the session, scrubbed, with what the library
-made of it; recordings in `src/__tests__/recordings` are replayed by the tests.
+into the watch. `--then leave@5` asks a HomePod to leave its AirPlay session.
+The command reports when the HomePod accepts the request. Watch for subsequent
+player updates to see whether it left. `--record` writes the session, scrubbed,
+with what the library made of it; recordings in `src/__tests__/recordings` are
+replayed by the tests.
 
 ## Credits
 
