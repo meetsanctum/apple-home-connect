@@ -1,0 +1,1028 @@
+{
+  "box": {
+    "model": "AudioAccessory5,1",
+    "version": "23L471"
+  },
+  "entries": [
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 0,
+      "message": {
+        "type": 15,
+        "identifier": "identifier-1",
+        ".deviceInfoMessage": {
+          "uniqueIdentifier": "uniqueIdentifier-2",
+          "name": "name-3",
+          "localizedModelName": "iPhone",
+          "systemBuildVersion": "17B111",
+          "applicationBundleIdentifier": "com.apple.TVRemote",
+          "applicationBundleVersion": "344.28",
+          "protocolVersion": 1,
+          "lastSupportedMessageType": 108,
+          "supportsSystemPairing": true,
+          "allowsPairing": true,
+          "systemMediaApplication": "com.apple.TVMusic",
+          "supportsACL": true,
+          "supportsSharedQueue": true,
+          "supportsExtendedMotion": true,
+          "sharedQueueVersion": 2
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 187,
+      "message": {
+        "type": 15,
+        "identifier": "identifier-1",
+        ".deviceInfoMessage": {
+          "uniqueIdentifier": "uniqueIdentifier-4",
+          "name": "name-5",
+          "localizedModelName": "HomePod",
+          "systemBuildVersion": "23L471",
+          "applicationBundleIdentifier": "com.apple.mediaremoted",
+          "protocolVersion": 1,
+          "lastSupportedMessageType": 139,
+          "supportsSystemPairing": true,
+          "allowsPairing": true,
+          "systemMediaApplication": "com.apple.Music",
+          "supportsACL": true,
+          "supportsSharedQueue": true,
+          "sharedQueueVersion": 3,
+          "deviceUID": "uniqueIdentifier-4",
+          "managedConfigDeviceID": "managedConfigDeviceID-6",
+          "deviceClass": 7,
+          "logicalDeviceCount": 1,
+          "isProxyGroupPlayer": false,
+          "groupUID": "groupUID-7",
+          "isGroupLeader": false,
+          "isAirplayActive": true,
+          "systemPodcastApplication": "systemPodcastApplication-8",
+          "enderDefaultGroupUID": "enderDefaultGroupUID-9",
+          "airplayReceivers": [
+            "airplayReceivers-10"
+          ],
+          "supportsOutputContextSync": true
+        },
+        "uniqueIdentifier": "uniqueIdentifier-11"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 188,
+      "message": {
+        "type": 38,
+        "identifier": "identifier-12",
+        ".setConnectionStateMessage": {
+          "state": 2
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 190,
+      "message": {
+        "type": 16,
+        "identifier": "identifier-13",
+        ".clientUpdatesConfigMessage": {
+          "artworkUpdates": true,
+          "nowPlayingUpdates": true,
+          "volumeUpdates": true,
+          "keyboardUpdates": true
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 190,
+      "message": {
+        "type": 24,
+        "identifier": "identifier-14"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 191,
+      "message": {
+        "type": 62,
+        "identifier": "identifier-15"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 192,
+      "message": {
+        "type": 32,
+        "identifier": "identifier-16",
+        ".playbackQueueRequestMessage": {
+          "location": 0,
+          "length": 1,
+          "includeMetadata": true,
+          "artworkWidth": 0,
+          "artworkHeight": 0,
+          "includeLyrics": false,
+          "includeInfo": false,
+          "includeLanguageOptions": false
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 218,
+      "message": {
+        "type": 23,
+        "identifier": "identifier-14",
+        "uniqueIdentifier": "uniqueIdentifier-17"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 280,
+      "message": {
+        "type": 63,
+        "identifier": "identifier-15",
+        ".getVolumeControlCapabilitiesResultMessage": {
+          "capabilities": {
+            "volumeControlAvailable": true,
+            "volumeCapabilities": 2
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-18"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 280,
+      "message": {
+        "type": 49,
+        "identifier": "identifier-19",
+        ".getVolumeMessage": {
+          "outputDeviceUID": "uniqueIdentifier-4"
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 290,
+      "message": {
+        "type": 17,
+        ".volumeControlAvailabilityMessage": {
+          "volumeControlAvailable": true,
+          "volumeCapabilities": 2
+        },
+        "uniqueIdentifier": "uniqueIdentifier-20"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 290,
+      "message": {
+        "type": 65,
+        "uniqueIdentifier": "uniqueIdentifier-21"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 295,
+      "message": {
+        "type": 72,
+        ".setDefaultSupportedCommandsMessage": {
+          "supportedCommands": {
+            "supportedCommands": [
+              {},
+              {
+                "enabled": true
+              },
+              {
+                "command": 48,
+                "enabled": true,
+                "supportedPlaybackQueueTypes": [
+                  7,
+                  3,
+                  6,
+                  2,
+                  5,
+                  1,
+                  8
+                ],
+                "supportedCustomQueueIdentifiers": [
+                  "supportedCustomQueueIdentifiers-22",
+                  "supportedCustomQueueIdentifiers-23",
+                  "supportedCustomQueueIdentifiers-24",
+                  "supportedCustomQueueIdentifiers-25"
+                ]
+              },
+              {
+                "command": 1,
+                "enabled": true
+              }
+            ]
+          },
+          "playerPath": {
+            "client": {
+              "bundleIdentifier": "com.apple.Music"
+            }
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-26"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 295,
+      "message": {
+        "type": 72,
+        ".setDefaultSupportedCommandsMessage": {
+          "supportedCommands": {
+            "supportedCommands": [
+              {
+                "enabled": true
+              },
+              {
+                "enabled": true
+              },
+              {
+                "command": 48,
+                "enabled": true,
+                "supportedPlaybackQueueTypes": [
+                  7,
+                  3,
+                  6,
+                  2,
+                  5,
+                  1,
+                  8
+                ]
+              },
+              {
+                "command": 1,
+                "enabled": true
+              }
+            ]
+          },
+          "playerPath": {
+            "client": {
+              "bundleIdentifier": "com.apple.podcasts"
+            }
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-27"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 295,
+      "message": {
+        "type": 105,
+        "uniqueIdentifier": "uniqueIdentifier-28"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 296,
+      "message": {
+        "type": 46,
+        ".setNowPlayingClientMessage": {
+          "client": {
+            "processIdentifier": 73,
+            "bundleIdentifier": "com.apple.tvairplayd"
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-29"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 296,
+      "message": {
+        "type": 55,
+        ".updateClientMessage": {
+          "client": {
+            "processIdentifier": 73,
+            "bundleIdentifier": "com.apple.tvairplayd",
+            "processUserIdentifier": 501,
+            "displayName": "displayName-30",
+            "bundleIdentifierHierarchys": [
+              "bundleIdentifierHierarchys-31"
+            ]
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-32"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 306,
+      "message": {
+        "type": 4,
+        ".setStateMessage": {
+          "supportedCommands": {
+            "supportedCommands": [
+              {
+                "command": 47,
+                "enabled": true,
+                "shuffleMode": 1
+              },
+              {
+                "command": 46,
+                "enabled": true,
+                "repeatMode": 1
+              },
+              {
+                "command": 45,
+                "enabled": true,
+                "canScrub": 0
+              },
+              {
+                "command": 19,
+                "preferredIntervals": [
+                  10
+                ]
+              },
+              {
+                "command": 18,
+                "preferredIntervals": [
+                  30
+                ]
+              },
+              {
+                "command": 6,
+                "enabled": true
+              },
+              {
+                "command": 5,
+                "enabled": true
+              },
+              {
+                "command": 3,
+                "enabled": true
+              },
+              {
+                "command": 2,
+                "enabled": true
+              },
+              {
+                "command": 1,
+                "enabled": true
+              }
+            ]
+          },
+          "playbackQueue": {
+            "location": 0,
+            "contentItems": [
+              {
+                "identifier": "identifier-33",
+                "metadata": {
+                  "title": "title-34",
+                  "albumName": "title-34",
+                  "trackArtistName": "trackArtistName-35",
+                  "duration": 161.241,
+                  "isExplicitItem": true,
+                  "artworkAvailable": true,
+                  "artworkMIMEType": "artworkMIMEType-36",
+                  "elapsedTime": 67.045862293,
+                  "isAlwaysLive": false,
+                  "playbackRate": 1,
+                  "contentIdentifier": "identifier-33",
+                  "nowPlayingInfoData": {
+                    "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
+                  },
+                  "elapsedTimeTimestamp": 818095370.622416,
+                  "artworkIdentifier": "artworkIdentifier-37"
+                }
+              }
+            ]
+          },
+          "displayName": "displayName-30",
+          "playbackState": 1,
+          "playbackQueueCapabilities": {},
+          "playerPath": {
+            "origin": {
+              "displayName": "displayName-38",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 73,
+              "bundleIdentifier": "com.apple.tvairplayd"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "displayName-39"
+            }
+          },
+          "playbackStateTimestamp": 818095369.869602
+        },
+        "uniqueIdentifier": "uniqueIdentifier-40"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 307,
+      "message": {
+        "type": 104,
+        "uniqueIdentifier": "uniqueIdentifier-41"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 307,
+      "message": {
+        "type": 58,
+        "uniqueIdentifier": "uniqueIdentifier-42"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 307,
+      "message": {
+        "type": 0,
+        "identifier": "identifier-13",
+        "uniqueIdentifier": "uniqueIdentifier-43"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 403,
+      "message": {
+        "type": 4,
+        "identifier": "identifier-16",
+        ".setStateMessage": {
+          "playbackQueue": {
+            "location": 0,
+            "contentItems": [
+              {
+                "identifier": "identifier-33",
+                "metadata": {
+                  "title": "title-34",
+                  "albumName": "title-34",
+                  "trackArtistName": "trackArtistName-35",
+                  "duration": 161.241,
+                  "isExplicitItem": true,
+                  "artworkAvailable": true,
+                  "artworkMIMEType": "artworkMIMEType-36",
+                  "elapsedTime": 67.045862293,
+                  "isAlwaysLive": false,
+                  "playbackRate": 1,
+                  "contentIdentifier": "identifier-33",
+                  "nowPlayingInfoData": {
+                    "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
+                  },
+                  "elapsedTimeTimestamp": 818095370.622416,
+                  "artworkIdentifier": "artworkIdentifier-37"
+                }
+              }
+            ],
+            "requestId": "requestId-44"
+          },
+          "playbackQueueCapabilities": {},
+          "playerPath": {
+            "origin": {
+              "displayName": "displayName-38",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 73,
+              "bundleIdentifier": "com.apple.tvairplayd"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "displayName-39"
+            }
+          },
+          "request": {
+            "location": 0,
+            "length": 1,
+            "includeMetadata": true,
+            "artworkWidth": 0,
+            "artworkHeight": 0,
+            "includeLyrics": false,
+            "includeInfo": false,
+            "includeLanguageOptions": false,
+            "returnContentItemAssetsInUserCompletion": true
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-45"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 493,
+      "message": {
+        "type": 50,
+        "identifier": "identifier-19",
+        ".getVolumeResultMessage": {
+          "volume": 0.257752925157547
+        },
+        "uniqueIdentifier": "uniqueIdentifier-46"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 495,
+      "message": {
+        "type": 32,
+        "identifier": "identifier-47",
+        ".playbackQueueRequestMessage": {
+          "location": 0,
+          "length": 1,
+          "includeMetadata": true,
+          "artworkWidth": 600,
+          "artworkHeight": 600,
+          "includeLyrics": false,
+          "includeInfo": false,
+          "includeLanguageOptions": false
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 735,
+      "message": {
+        "type": 0,
+        "identifier": "identifier-47",
+        "errorCode": 35,
+        "errorDescription": "errorDescription-48",
+        "uniqueIdentifier": "uniqueIdentifier-49"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 5740,
+      "message": {
+        "type": 1,
+        "identifier": "identifier-50",
+        ".sendCommandMessage": {
+          "command": 5
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 5921,
+      "message": {
+        "type": 2,
+        "identifier": "identifier-50",
+        ".sendCommandResultMessage": {
+          "sendError": 0,
+          "handlerReturnStatus": 0
+        },
+        "uniqueIdentifier": "uniqueIdentifier-51"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 6778,
+      "message": {
+        "type": 4,
+        ".setStateMessage": {
+          "playbackQueue": {
+            "location": 0,
+            "contentItems": [
+              {
+                "identifier": "identifier-52",
+                "metadata": {
+                  "title": "title-53",
+                  "trackArtistName": "trackArtistName-54",
+                  "duration": 161.241,
+                  "artworkAvailable": false,
+                  "elapsedTime": 67.045862293,
+                  "isAlwaysLive": false,
+                  "playbackRate": 1,
+                  "contentIdentifier": "identifier-52",
+                  "nowPlayingInfoData": {
+                    "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
+                  },
+                  "elapsedTimeTimestamp": 818095391.142312
+                }
+              }
+            ]
+          },
+          "playbackState": 1,
+          "playbackQueueCapabilities": {},
+          "playerPath": {
+            "origin": {
+              "displayName": "displayName-38",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 73,
+              "bundleIdentifier": "com.apple.tvairplayd"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "displayName-39"
+            }
+          },
+          "playbackStateTimestamp": 818095391.209328
+        },
+        "uniqueIdentifier": "uniqueIdentifier-55"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 9519,
+      "message": {
+        "type": 56,
+        ".updateContentItemMessage": {
+          "contentItems": [
+            {
+              "identifier": "identifier-52",
+              "metadata": {
+                "title": "title-53",
+                "albumName": "title-53",
+                "trackArtistName": "trackArtistName-54",
+                "duration": 100.361,
+                "artworkAvailable": true,
+                "artworkMIMEType": "artworkMIMEType-36",
+                "elapsedTime": 0,
+                "isAlwaysLive": false,
+                "playbackRate": 1,
+                "contentIdentifier": "identifier-52",
+                "nowPlayingInfoData": {
+                  "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
+                },
+                "elapsedTimeTimestamp": 818095391.660406,
+                "artworkIdentifier": "artworkIdentifier-56"
+              }
+            }
+          ],
+          "playerPath": {
+            "origin": {
+              "displayName": "displayName-38",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 73,
+              "bundleIdentifier": "com.apple.tvairplayd"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "displayName-39"
+            }
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-57"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 9520,
+      "message": {
+        "type": 57,
+        "uniqueIdentifier": "uniqueIdentifier-58"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 15737,
+      "message": {
+        "type": 1,
+        "identifier": "identifier-59",
+        ".sendCommandMessage": {
+          "command": 5
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 15807,
+      "message": {
+        "type": 2,
+        "identifier": "identifier-59",
+        ".sendCommandResultMessage": {
+          "sendError": 0,
+          "handlerReturnStatus": 0
+        },
+        "uniqueIdentifier": "uniqueIdentifier-60"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 16787,
+      "message": {
+        "type": 4,
+        ".setStateMessage": {
+          "playbackQueue": {
+            "location": 0,
+            "contentItems": [
+              {
+                "identifier": "identifier-61",
+                "metadata": {
+                  "title": "title-62",
+                  "trackArtistName": "trackArtistName-63",
+                  "duration": 100.361,
+                  "artworkAvailable": false,
+                  "elapsedTime": 0,
+                  "isAlwaysLive": false,
+                  "playbackRate": 1,
+                  "contentIdentifier": "identifier-61",
+                  "nowPlayingInfoData": {
+                    "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
+                  },
+                  "elapsedTimeTimestamp": 818095401.065887
+                }
+              }
+            ]
+          },
+          "playbackState": 1,
+          "playbackQueueCapabilities": {},
+          "playerPath": {
+            "origin": {
+              "displayName": "displayName-38",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 73,
+              "bundleIdentifier": "com.apple.tvairplayd"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "displayName-39"
+            }
+          },
+          "playbackStateTimestamp": 818095401.345789
+        },
+        "uniqueIdentifier": "uniqueIdentifier-64"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 18200,
+      "message": {
+        "type": 56,
+        ".updateContentItemMessage": {
+          "contentItems": [
+            {
+              "identifier": "identifier-61",
+              "metadata": {
+                "title": "title-62",
+                "albumName": "title-62",
+                "trackArtistName": "trackArtistName-63",
+                "duration": 94.081,
+                "artworkAvailable": true,
+                "artworkMIMEType": "artworkMIMEType-36",
+                "elapsedTime": 0,
+                "isAlwaysLive": false,
+                "playbackRate": 1,
+                "contentIdentifier": "identifier-61",
+                "nowPlayingInfoData": {
+                  "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
+                },
+                "elapsedTimeTimestamp": 818095401.579207,
+                "artworkIdentifier": "artworkIdentifier-65"
+              }
+            }
+          ],
+          "playerPath": {
+            "origin": {
+              "displayName": "displayName-38",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 73,
+              "bundleIdentifier": "com.apple.tvairplayd"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "displayName-39"
+            }
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-66"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 18200,
+      "message": {
+        "type": 57,
+        "uniqueIdentifier": "uniqueIdentifier-67"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 25737,
+      "message": {
+        "type": 1,
+        "identifier": "identifier-68",
+        ".sendCommandMessage": {
+          "command": 2
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 25833,
+      "message": {
+        "type": 2,
+        "identifier": "identifier-68",
+        ".sendCommandResultMessage": {
+          "sendError": 0,
+          "handlerReturnStatus": 0
+        },
+        "uniqueIdentifier": "uniqueIdentifier-69"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 26960,
+      "message": {
+        "type": 4,
+        ".setStateMessage": {
+          "playbackState": 2,
+          "playbackQueueCapabilities": {},
+          "playerPath": {
+            "origin": {
+              "displayName": "displayName-38",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 73,
+              "bundleIdentifier": "com.apple.tvairplayd"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "displayName-39"
+            }
+          },
+          "playbackStateTimestamp": 818095411.156814
+        },
+        "uniqueIdentifier": "uniqueIdentifier-70"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "out",
+      "at": 35736,
+      "message": {
+        "type": 1,
+        "identifier": "identifier-71",
+        ".sendCommandMessage": {
+          "command": 1
+        }
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 35941,
+      "message": {
+        "type": 2,
+        "identifier": "identifier-71",
+        ".sendCommandResultMessage": {
+          "sendError": 0,
+          "handlerReturnStatus": 0
+        },
+        "uniqueIdentifier": "uniqueIdentifier-72"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 36758,
+      "message": {
+        "type": 4,
+        ".setStateMessage": {
+          "playbackState": 1,
+          "playbackQueueCapabilities": {},
+          "playerPath": {
+            "origin": {
+              "displayName": "displayName-38",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 73,
+              "bundleIdentifier": "com.apple.tvairplayd"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "displayName-39"
+            }
+          },
+          "playbackStateTimestamp": 818095420.955691
+        },
+        "uniqueIdentifier": "uniqueIdentifier-73"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 36758,
+      "message": {
+        "type": 56,
+        ".updateContentItemMessage": {
+          "contentItems": [
+            {
+              "identifier": "identifier-61",
+              "metadata": {
+                "title": "title-62",
+                "albumName": "title-62",
+                "trackArtistName": "trackArtistName-63",
+                "duration": 94.081,
+                "artworkAvailable": true,
+                "artworkMIMEType": "artworkMIMEType-36",
+                "elapsedTime": 8.957077411,
+                "isAlwaysLive": false,
+                "playbackRate": 1,
+                "contentIdentifier": "identifier-61",
+                "nowPlayingInfoData": {
+                  "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
+                },
+                "elapsedTimeTimestamp": 818095421.200779,
+                "artworkIdentifier": "artworkIdentifier-65"
+              }
+            }
+          ],
+          "playerPath": {
+            "origin": {
+              "displayName": "displayName-38",
+              "identifier": 1280262988
+            },
+            "client": {
+              "processIdentifier": 73,
+              "bundleIdentifier": "com.apple.tvairplayd"
+            },
+            "player": {
+              "identifier": "MediaRemote-DefaultPlayer",
+              "displayName": "displayName-39"
+            }
+          }
+        },
+        "uniqueIdentifier": "uniqueIdentifier-74"
+      }
+    },
+    {
+      "channel": "mrp",
+      "direction": "in",
+      "at": 36758,
+      "message": {
+        "type": 57,
+        "uniqueIdentifier": "uniqueIdentifier-75"
+      }
+    }
+  ],
+  "expected": {
+    "player": {
+      "power": "on",
+      "playing": {
+        "state": "playing",
+        "rate": 1,
+        "app": {
+          "id": "com.apple.tvairplayd",
+          "name": "displayName-30"
+        },
+        "title": "title-62",
+        "artist": "trackArtistName-63",
+        "album": "title-62",
+        "series": "",
+        "contentId": "identifier-61",
+        "duration": 94.081,
+        "position": 8.957077411,
+        "positionAt": 1796402621200.7788,
+        "live": false,
+        "artwork": true,
+        "artworkId": "artworkIdentifier-65"
+      },
+      "volume": 25.8,
+      "closed": null
+    }
+  }
+}

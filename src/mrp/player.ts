@@ -4,6 +4,7 @@ import { MRPMessage, MessageType, ConnectionState, MRP_ERROR_NO_NOW_PLAYING_CLIE
 import { PlayerState as PlayerModel, carriesState, DEFAULT_PLAYER } from './player-state.js';
 import { MrpRefused, type MrpSession } from './session.js';
 import { VolumeState } from './volume.js';
+import { HomePodReports } from './homepod-reports.js';
 import { nothingPlaying, pictureTypeOf, playingOf } from './playing.js';
 import { Command } from '../supported-command.js';
 import { NowPlayingInfo } from '../now-playing-info.js';
@@ -40,11 +41,16 @@ export class MrpPlayer extends EventEmitter implements Player {
   /** How many volume questions have ended, answered or not: opening waits for the first two. */
   private volumeRounds = 0;
   private info = new NowPlayingInfo({ hasPlayback: false }, {});
+  /** What a HomePod's reports mean; null for an Apple TV, whose reports say it as it is. */
+  private readonly reports: HomePodReports | null;
+  /** When to read a HomePod's report again. */
+  private recheck?: NodeJS.Timeout;
   private ended: PlayerClose | null = null;
 
   constructor(private readonly session: MrpSession, homePod = false) {
     super();
     this.sound = new VolumeState(homePod);
+    this.reports = homePod ? new HomePodReports() : null;
     session.on('message', (message: ProtocolMessage) => this.onMessage(message));
     session.on('close', () => this.end('closed'));
   }
@@ -112,12 +118,39 @@ export class MrpPlayer extends EventEmitter implements Player {
     const payload = field ? message[field] : undefined;
     if (payload && this.model.update(type!, payload as Record<string, unknown>)) {
       this.info = this.model.snapshot();
-      this.playing = playingOf(this.info);
+      this.read();
       changed = true;
     }
     if (this.sound.update(message)) changed = true;
     this.askVolume();
     if (changed) this.emit('change');
+  }
+
+  /** What plays, from the latest report: a HomePod's as it means it. */
+  private read(): void {
+    const said = playingOf(this.info);
+    if (!this.reports) {
+      this.playing = said;
+      return;
+    }
+    if (this.recheck) clearTimeout(this.recheck);
+    this.recheck = undefined;
+    const { playing, recheckAt } = this.reports.read(said, Date.now());
+    this.playing = playing;
+    if (recheckAt === undefined) return;
+    this.recheck = setTimeout(() => {
+      this.recheck = undefined;
+      if (this.ended) return;
+      const was = this.playing;
+      this.read();
+      if (JSON.stringify(this.playing) !== JSON.stringify(was)) this.emit('change');
+    }, Math.max(0, recheckAt - Date.now()));
+    this.recheck.unref?.();
+  }
+
+  /** Whether it has closed, on either side. */
+  get closed(): boolean {
+    return this.ended !== null;
   }
 
   get volume(): number | null {
@@ -191,13 +224,14 @@ export class MrpPlayer extends EventEmitter implements Player {
     const data = item?.artworkData;
     if (!(data instanceof Uint8Array) || data.byteLength === 0 || data.byteLength > MAX_PICTURE) return null;
     const type = pictureTypeOf(data);
-    // A view of the reply's bytes, not a copy: the reply is dropped once this returns.
-    return type ? { type, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) } : null;
+    // A copy of only the picture's bytes, so keeping it doesn't keep the whole reply.
+    return type ? { type, data: Uint8Array.prototype.slice.call(data) } : null;
   }
 
   private end(reason: PlayerClose): void {
     if (this.ended) return;
     this.ended = reason;
+    if (this.recheck) clearTimeout(this.recheck);
     this.session.close();
     this.emit('close', reason);
   }
@@ -205,6 +239,7 @@ export class MrpPlayer extends EventEmitter implements Player {
   close(): void {
     if (this.ended) return;
     this.ended = 'closed';
+    if (this.recheck) clearTimeout(this.recheck);
     this.session.close();
   }
 }

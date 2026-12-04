@@ -1,6 +1,6 @@
 {
   "name": "@meetsanctum/apple-home-connect",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Pair with and control Apple TVs and HomePods from Node.js: AirPlay and Companion pairing, power, volume and what's playing",
   "type": "module",
   "exports": {

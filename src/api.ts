@@ -10,7 +10,7 @@ import { CompanionConnection } from './companion/connection.js';
 import { CompanionLink } from './companion/link.js';
 import { MrpSession } from './mrp/session.js';
 import { MrpPlayer } from './mrp/player.js';
-import { clientDeviceIdOf, credentialsOf, keysOf, type Keys } from './keys.js';
+import { clientDeviceIdOf, credentialsOf, keysOf, type SavedKeys } from './keys.js';
 import type { CompanionEndpoint, ConnectionOptions, Endpoint, Link, LinkOptions, Options, Pairing, Player } from './types.js';
 
 /** What a client calls itself to a box where the caller gives no name. */
@@ -68,7 +68,7 @@ export async function pairCompanion(companion: Endpoint, options: Options & { na
  * controls, and its buttons.
  * @throws PairingLost where the box no longer knows the keys, Refused, Unreachable or ProtocolError
  */
-export async function connectCompanion(companion: CompanionEndpoint, keys: Keys<'companion'>, options: LinkOptions = {}): Promise<Link> {
+export async function connectCompanion(companion: CompanionEndpoint, keys: SavedKeys<'companion'>, options: LinkOptions = {}): Promise<Link> {
   checkEndpoint(companion);
   const credentials = credentialsOf(keys, 'companion');
   const checkEveryMs = options.checkEveryMs ?? CHECK_EVERY_MS;
@@ -94,7 +94,7 @@ export async function connectCompanion(companion: CompanionEndpoint, keys: Keys<
  * Open a box's player, MRP over AirPlay, with keys from `pairAirPlay`: what plays, and playback.
  * @throws PairingLost, Refused, Sleeping where the box went to sleep as it opened, Unreachable or ProtocolError
  */
-export async function connectPlayer(airplay: Endpoint, keys: Keys<'airplay'>, options: ConnectionOptions & { name?: string } = {}): Promise<Player> {
+export async function connectPlayer(airplay: Endpoint, keys: SavedKeys<'airplay'>, options: ConnectionOptions & { name?: string } = {}): Promise<Player> {
   checkEndpoint(airplay);
   const credentials = credentialsOf(keys, 'airplay');
   return openPlayer(airplay, credentials, credentials.clientId, options);

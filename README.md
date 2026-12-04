@@ -22,9 +22,9 @@ npm install @meetsanctum/apple-home-connect
 
 Each service pairs on its own and leaves its own keys: AirPlay's open the
 player, Companion's open a link. The keys say which service they came from,
-in `service`; keys saved by another library, without it, still work, but in
-TypeScript add the field (`airplay` or `companion`). Keep the keys secret: they
-let anyone act as this client.
+in `service`; keys saved by another library, without it, still work
+(`SavedKeys` in TypeScript). Keep the keys secret: they let anyone act as this
+client.
 
 ```ts
 import { pairCompanion, connectCompanion, WrongCode } from '@meetsanctum/apple-home-connect';
@@ -68,6 +68,11 @@ if (player.can('pause') === 'yes') await player.send('pause');
 const picture = await player.picture(600);
 ```
 
+A TV ends the player's session as it goes to sleep, which closes the player
+with `'sleep'`: open a new one once the TV is on again. `closed`
+says whether a link or a player has closed, on either side. A picture's bytes
+are its own, to keep or hand on.
+
 ## A HomePod's player
 
 A HomePod has no screen for a code and keeps no pairing. `connectHomePod` pairs
@@ -91,6 +96,14 @@ whose sound goes to a TV over HDMI passes volume up and down on and never learns
 how loud it is. `setVolume` throws `Refused` there. `playing.live` says the item
 is a live stream, such as a radio station; its position then counts the stream
 from when it started, across its songs.
+
+A HomePod's `playing` is what it means rather than what it first says. A new
+item comes with the last item's length and a stray position, and its own
+follow a moment later: until then it has none. A pause brings no new position,
+so a paused item is where it was when the pause was heard, and played again it
+goes on from there until the HomePod says its new place. A pause within 3 s of
+a new item, while it was playing, as a skip can pass through, is playing until
+that while is over.
 
 ## Errors
 
@@ -138,7 +151,10 @@ node scripts/check.mjs --homepod --address 192.168.1.30 --record recording.json
 
 It opens a link and a player, or a HomePod's player, says what each reports,
 watches for changes and closes, changing nothing on the box. A command such as
-`--command pause`, or `--command volume --level 30`, needs `--yes` too. `--record` writes the session, scrubbed, with what the library
+`--command pause`, or `--command volume --level 30`, needs `--yes` too. A
+Companion command, such as `--command wake`, goes before the player opens,
+`--player-after 2` seconds later; each `--then pause@25` goes that many seconds
+into the watch. `--record` writes the session, scrubbed, with what the library
 made of it; recordings in `src/__tests__/recordings` are replayed by the tests.
 
 ## Credits

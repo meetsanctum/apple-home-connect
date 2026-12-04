@@ -33,13 +33,16 @@ export interface ReplayResult {
 }
 
 /** The recorded messages of one channel, split where the library spoke. */
-function turns(entries: Recorded[], channel: Recorded['channel']): { sent?: unknown; answers: unknown[] }[] {
-  const out: { sent?: unknown; answers: unknown[] }[] = [{ answers: [] }];
+function turns(entries: Recorded[], channel: Recorded['channel']): { sent?: unknown; answers: unknown[]; times: number[] }[] {
+  const out: { sent?: unknown; answers: unknown[]; times: number[] }[] = [{ answers: [], times: [] }];
   for (const entry of entries) {
     if (entry.channel !== channel) continue;
     const message = fromJson(entry.message);
-    if (entry.direction === 'out') out.push({ sent: message, answers: [] });
-    else out.at(-1)!.answers.push(message);
+    if (entry.direction === 'out') out.push({ sent: message, answers: [], times: [] });
+    else {
+      out.at(-1)!.answers.push(message);
+      out.at(-1)!.times.push(entry.at);
+    }
   }
   return out;
 }
@@ -188,14 +191,18 @@ export class ReplayMrp extends EventEmitter implements MrpTransport {
     this.emit('message', MRPMessage.encode(identifier === undefined ? answer : { ...answer, identifier }));
   }
 
-  /** Everything the box sent after the library's last request. */
-  async finish(): Promise<void> {
+  /**
+   * Everything the box sent after the library's last request; with `wait`, each message once
+   * `wait` resolves for the time it came, in ms from the recording's start.
+   */
+  async finish(wait?: (at: number) => Promise<void>): Promise<void> {
     this.finishing = true;
     while (!this.closed && this.next < this.turns.length) {
-      const { answers } = this.turns[this.next++]!;
-      for (const answer of answers as ProtocolMessage[]) {
+      const { answers, times } = this.turns[this.next++]!;
+      for (const [index, answer] of (answers as ProtocolMessage[]).entries()) {
         // Live artwork requests consume their own replies without applying them as state.
         if (answer.identifier && this.artworkRequests.has(answer.identifier)) continue;
+        if (wait) await wait(times[index]!);
         this.deliver(answer);
       }
       // Let the player handle replies and send any follow-up before delivering the next turn.

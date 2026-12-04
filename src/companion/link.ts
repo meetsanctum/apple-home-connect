@@ -67,6 +67,11 @@ export class CompanionLink extends EventEmitter implements Link {
     return volumeOf(this.controls);
   }
 
+  /** Whether it has closed, on either side. */
+  get closed(): boolean {
+    return this.ended;
+  }
+
   /**
    * Introduce this client and subscribe to what it reports.
    * @throws Refused where the box turns down `_systemInfo`, Unreachable, Closed

@@ -193,11 +193,21 @@ describe('connectCompanion', () => {
     link.on('close', () => closes++);
     box.drop();
     await until(() => closes === 1);
+    expect(link.closed).toBe(true);
     const second = await connectCompanion(endpoint(box), keys);
     second.on('close', () => closes++);
+    expect(second.closed).toBe(false);
     second.close();
+    expect(second.closed).toBe(true);
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(closes).toBe(1);
+  });
+
+  it('opens with keys saved without their service, as before it was added', async () => {
+    const { box, keys } = await pairedCompanion();
+    const { service: _service, ...saved } = keys;
+    const link = kept(await connectCompanion(endpoint(box), saved));
+    expect(link.power).toBe('on');
   });
 
   it('rejects with Unreachable when the box drops the connection during TV Remote session startup', async () => {
@@ -256,7 +266,8 @@ describe('connectPlayer', () => {
     const player = kept(await connectPlayer(endpoint(box), keys));
     box.push({ type: MessageType.SetState, '.setStateMessage': playing('Second', 2) });
     await until(() => player.playing.title === 'Second');
-    expect(player.playing.state).toBe('paused');
+    // An Apple TV's reports pass as they are: a new item paused at once, with the last one's length.
+    expect(player.playing).toMatchObject({ state: 'paused', duration: 300 });
     box.push({ type: MessageType.DeviceInfoUpdate, '.deviceInfoMessage': { logicalDeviceCount: 0 } });
     await until(() => player.power === 'off');
   });
@@ -281,6 +292,8 @@ describe('connectPlayer', () => {
     const picture = await player.picture(300);
     expect(picture?.type).toBe('image/jpeg');
     expect(picture?.data.byteLength).toBe(103);
+    // Its bytes are its own, not a view into the whole reply.
+    expect(picture?.data.buffer.byteLength).toBe(103);
     const request = box.received.filter(each => each.type === MessageType.PlaybackQueueRequest).at(-1)!;
     expect(request['.playbackQueueRequestMessage']).toMatchObject({ artworkWidth: 300, artworkHeight: 300 });
     box.artwork = Buffer.from('<html>not a picture</html>');
@@ -323,9 +336,18 @@ describe('connectPlayer', () => {
     const player = kept(await connectPlayer(endpoint(box), keys));
     const reasons: string[] = [];
     player.on('close', reason => reasons.push(reason));
+    expect(player.closed).toBe(false);
     box.push({ type: MessageType.SetConnectionState, '.setConnectionStateMessage': { state: 3 } });
     await until(() => reasons.length === 1);
     expect(reasons).toEqual(['sleep']);
+    expect(player.closed).toBe(true);
+  });
+
+  it('says it closed once closed on this side', async () => {
+    const { box, keys } = await pairedAirPlay();
+    const player = await connectPlayer(endpoint(box), keys);
+    player.close();
+    expect(player.closed).toBe(true);
   });
 
   it('says the box slept where it went to sleep while the player opened', async () => {
