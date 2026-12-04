@@ -146,6 +146,12 @@ export interface Player {
    * or where its sound goes somewhere it can't read, as an Apple TV's to a TV over HDMI.
    */
   readonly volume: number | null;
+  /**
+   * The AirPlay session it plays in, as when an iPhone plays to several speakers at once: an id
+   * every box in that session reports alike, so boxes with the same `group` play one stream.
+   * Null where it plays on its own or nothing plays to it over AirPlay.
+   */
+  readonly group: string | null;
   /** Something it says changed. */
   on(event: 'change', listener: () => void): this;
   /** Either side closed it, or the box ended it on going to sleep. Not emitted after `close()`. */
@@ -166,5 +172,13 @@ export interface Player {
    * bytes are its own.
    */
   picture(size?: number): Promise<Picture | null>;
+  /**
+   * Take it out of its AirPlay session, as the sender's speaker picker does: it stops, and the
+   * others in `group` play on. A HomePod stops some seconds later, then reports `group` null; in
+   * a paused session it takes the request and stays, so `group` says which happened. Pause, play
+   * and skip, by contrast, reach the whole session.
+   * @throws Refused where it plays in no AirPlay session or the box turns it down, Unreachable or Closed
+   */
+  leaveGroup(): Promise<void>;
   close(): void;
 }

@@ -6,8 +6,9 @@ Pair with and control Apple TVs and HomePods from Node.js, on the local network:
 - **A Companion link**: whether the TV is on, whether it takes volume up and
   down, its media controls, and its wake, sleep and volume buttons.
 - **A player**, MRP over AirPlay: what plays, in which app, how far along, its
-  picture, its volume where the box knows one, and play, pause, stop, next,
-  previous, seek and volume.
+  picture, its volume where the box knows one, the AirPlay session it plays
+  in with others, and play, pause, stop, next, previous, seek, volume and
+  leaving that session.
 - **A HomePod's player**, which needs no code or keys.
 
 It needs Node.js 24 or later and has three dependencies. It finds no boxes
@@ -105,6 +106,28 @@ goes on from there until the HomePod says its new place. A pause within 3 s of
 a new item, while it was playing, as a skip can pass through, is playing until
 that while is over.
 
+## Playing together
+
+When an iPhone plays to several speakers at once over AirPlay, each one's
+player says the session in `group`: an id every speaker in it reports alike, so
+players with the same `group` play one stream. It's null where a box plays on
+its own. Pause, play and skip reach the whole session, since the speakers pass
+them on to the phone. `leaveGroup()` takes one speaker out, as the phone's
+speaker picker does: it stops, the others play on, and a HomePod reports
+`group` null some seconds later. In a paused session a HomePod takes the
+request and stays: `group` says which happened. It throws `Refused` where the
+box plays in no session or turns it down.
+
+```ts
+if (kitchen.group !== null && kitchen.group === livingRoom.group) {
+  await kitchen.leaveGroup(); // The living room plays on.
+}
+```
+
+This is checked on HomePods an iPhone plays to. A session a HomePod leads, as
+Siri starts in several rooms, an Apple TV sending its sound to speakers, and a
+stereo pair are not.
+
 ## Errors
 
 Device and connection errors extend `AppleHomeError`. They include `WrongCode`,
@@ -154,7 +177,7 @@ watches for changes and closes, changing nothing on the box. A command such as
 `--command pause`, or `--command volume --level 30`, needs `--yes` too. A
 Companion command, such as `--command wake`, goes before the player opens,
 `--player-after 2` seconds later; each `--then pause@25` goes that many seconds
-into the watch. `--record` writes the session, scrubbed, with what the library
+into the watch. `--then leave@5` takes a HomePod out of its AirPlay session. `--record` writes the session, scrubbed, with what the library
 made of it; recordings in `src/__tests__/recordings` are replayed by the tests.
 
 ## Credits

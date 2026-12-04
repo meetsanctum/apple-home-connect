@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+- A player's `group` is the AirPlay session it plays in with others, as when an
+  iPhone plays to several HomePods: an id every speaker in it reports alike, or
+  null where it plays on its own. A change to it is a `change`.
+- `leaveGroup()` takes a box out of that session, as the phone's speaker picker
+  does, while the others play on: a ModifyOutputContextRequest naming the box's
+  own output as cluster-aware. A HomePod leaves some seconds later; in a paused
+  session it takes the request and stays. It throws `Refused` where the box
+  plays in no session or turns it down.
+- `check` says whether a player is in an AirPlay session, and takes `leave` as a
+  command; a recording's expected result has `group` where the player had one.
+- A recording of a HomePod mini (2nd generation) asked to leave a paused
+  session, and three HomePod recordings' expected results with their `group`.
+
 ## 0.3.0
 
 - A HomePod's `playing` is what it means. A new item has no length or position

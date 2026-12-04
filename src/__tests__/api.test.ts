@@ -283,6 +283,39 @@ describe('connectPlayer', () => {
     await expect(player.send('pause')).rejects.toThrow(Refused);
   });
 
+  it('says the AirPlay session it plays in, and leaves it', async () => {
+    const { box, keys } = await pairedAirPlay();
+    box.nowPlaying = playing('First');
+    box.airplayGroup = 'session-1';
+    const player = kept(await connectPlayer(endpoint(box), keys));
+    expect(player.group).toBe('session-1');
+    let changes = 0;
+    player.on('change', () => { changes++; });
+    await player.leaveGroup();
+    const request = box.received.find(each => each.type === MessageType.ModifyOutputContextRequest)!;
+    expect(request['.modifyOutputContextRequestMessage']).toEqual({ type: 1, clusterAwareRemovingDevices: [box.outputId] });
+    await until(() => player.group === null);
+    expect(changes).toBeGreaterThan(0);
+    await expect(player.leaveGroup()).rejects.toThrow(Refused);
+    expect(box.received.filter(each => each.type === MessageType.ModifyOutputContextRequest)).toHaveLength(1);
+  });
+
+  it('says where the box refuses to leave its AirPlay session', async () => {
+    const { box, keys } = await pairedAirPlay();
+    box.airplayGroup = 'session-1';
+    const player = kept(await connectPlayer(endpoint(box), keys));
+    box.handlers.set(MessageType.ModifyOutputContextRequest, () => [{ errorCode: 25 }]);
+    await expect(player.leaveGroup()).rejects.toThrow(/refused to leave its AirPlay session: error 25/);
+    expect(player.group).toBe('session-1');
+  });
+
+  it('plays in no AirPlay session where the box names none', async () => {
+    const { box, keys } = await pairedAirPlay();
+    const player = kept(await connectPlayer(endpoint(box), keys));
+    expect(player.group).toBeNull();
+    await expect(player.leaveGroup()).rejects.toThrow(Refused);
+  });
+
   it('fetches the picture, and only a picture', async () => {
     const { box, keys } = await pairedAirPlay();
     box.nowPlaying = playing('First');

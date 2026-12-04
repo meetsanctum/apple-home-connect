@@ -42,6 +42,7 @@ const PROTO_FILES = [
   'GetVolumeResultMessage.proto',
   'SetVolumeMessage.proto',
   'VolumeDidChangeMessage.proto',
+  'ModifyOutputContextRequestMessage.proto',
 ];
 
 const root = new protobuf.Root();

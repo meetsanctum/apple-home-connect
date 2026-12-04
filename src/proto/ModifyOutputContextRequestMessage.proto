@@ -1,0 +1,16 @@
+// Shared audio routing request (extension 52, message type 48). A HomePod an iPhone plays to
+// with others leaves that session when sent its own deviceUID in clusterAwareRemovingDevices.
+syntax = "proto2";
+import "ProtocolMessage.proto";
+extend ProtocolMessage {
+  optional ModifyOutputContextRequestMessage modifyOutputContextRequestMessage = 52;
+}
+message ModifyOutputContextRequestMessage {
+  optional int32 type = 1; // SharedAudioPresentation = 1
+  repeated string addingDevices = 2;
+  repeated string removingDevices = 3;
+  repeated string settingDevices = 4;
+  repeated string clusterAwareAddingDevices = 5;
+  repeated string clusterAwareRemovingDevices = 6;
+  repeated string clusterAwareSettingDevices = 7;
+}

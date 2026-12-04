@@ -125,6 +125,9 @@ function encodeMessage(type: MessageType, extension?: { key: keyof ProtocolMessa
   return Buffer.from(message.encode(message.create(fields)).finish());
 }
 
+/** ModifyOutputContextRequest's type for the outputs that share one stream. */
+const SHARED_AUDIO_PRESENTATION = 1;
+
 /** Builders of encoded ProtocolMessages, and decoding. */
 export const MRPMessage = {
   /** DeviceInfo: the first message on a connection, describing this client. */
@@ -206,6 +209,18 @@ export const MRPMessage = {
   setVolume(outputDeviceUID: string, volume: number): Buffer {
     return encodeMessage(MessageType.SetVolume, {
       key: '.setVolumeMessage', typeName: 'SetVolumeMessage', fields: { outputDeviceUID, volume },
+    });
+  },
+
+  /**
+   * Take an output out of the AirPlay session it plays in, as the sender's own speaker picker
+   * does; the box answers with an empty reply or an error.
+   */
+  leaveOutputContext(outputDeviceUID: string): Buffer {
+    return encodeMessage(MessageType.ModifyOutputContextRequest, {
+      key: '.modifyOutputContextRequestMessage',
+      typeName: 'ModifyOutputContextRequestMessage',
+      fields: { type: SHARED_AUDIO_PRESENTATION, clusterAwareRemovingDevices: [outputDeviceUID] },
     });
   },
 

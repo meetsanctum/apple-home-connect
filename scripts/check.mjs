@@ -10,7 +10,7 @@
  *     [--watch 20] [--record recording.json] [--command pause --yes]
  *     [--command wake --player-after 2 --yes] [--then pause@5 --then play@15 --yes]
  *   node scripts/check.mjs --homepod --address 192.168.1.30 [--model AudioAccessory5,1] \
- *     [--watch 20] [--record recording.json] [--command volume --level 30 --yes]
+ *     [--watch 20] [--record recording.json] [--command volume --level 30 --yes] [--then leave@5 --yes]
  *
  * box.json holds the keys as { "airplay": Keys, "companion": Keys }; either may be left out to
  * check one side. --record writes the session, scrubbed of names, ids, keys and actual playback
@@ -22,7 +22,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { connectCompanion, connectHomePod, connectPlayer, createRecording, scrub } from '../dist/index.js';
 import { mrpStart } from '../dist/record.js';
-import { recordingShape, replay } from '../dist/replay.js';
+import { groupOf, recordingShape, replay } from '../dist/replay.js';
 
 const { values: args } = parseArgs({
   options: {
@@ -44,7 +44,7 @@ const { values: args } = parseArgs({
 });
 
 const LINK_COMMANDS = ['wake', 'sleep', 'volumeUp', 'volumeDown'];
-const PLAYER_COMMANDS = ['play', 'pause', 'stop', 'next', 'previous', 'volume'];
+const PLAYER_COMMANDS = ['play', 'pause', 'stop', 'next', 'previous', 'volume', 'leave'];
 const MAX_TIMER_MS = 2_147_483_647;
 const validDelay = seconds => Number.isFinite(seconds) && seconds >= 0 && seconds * 1000 <= MAX_TIMER_MS;
 
@@ -131,6 +131,7 @@ async function send(command) {
     } else {
       if (!player) throw new Error('No player for that command');
       if (command === 'volume') await player.setVolume(level);
+      else if (command === 'leave') await player.leaveGroup();
       else await player.send(command);
     }
     pass(`Command ${command}`);
@@ -148,12 +149,12 @@ if (keys.airplay || args.homepod) {
     const airplay = { address: args.address, port: Number(args['airplay-port']) };
     player = args.homepod ? await connectHomePod(airplay, options) : await connectPlayer(airplay, keys.airplay, options);
     const { state, app, kind, duration, live: stream } = player.playing;
-    pass('Player', `power ${player.power}, ${state}${app ? ` in ${app.name}` : ''}${kind ? `, ${kind}` : ''}${stream ? ', live' : ''}${duration ? `, ${Math.round(duration)} s` : ''}, volume ${player.volume ?? 'none'}`);
+    pass('Player', `power ${player.power}, ${state}${app ? ` in ${app.name}` : ''}${kind ? `, ${kind}` : ''}${stream ? ', live' : ''}${duration ? `, ${Math.round(duration)} s` : ''}, volume ${player.volume ?? 'none'}, ${player.group ? 'in an AirPlay session' : 'on its own'}`);
     log('player can', ['play', 'pause', 'stop', 'next', 'previous', 'seek'].map(each => `${each} ${player.can(each)}`).join(', '));
     const times = ({ position, positionAt, duration }) => position === undefined
       ? 'no position'
       : `at ${position.toFixed(1)} s ${((Date.now() - positionAt) / 1000).toFixed(1)} s ago${duration === undefined ? '' : ` of ${Math.round(duration)} s`}`;
-    player.on('change', () => log('player', `power ${player.power}, ${player.playing.state}, ${player.playing.title ? 'titled' : 'untitled'}, ${times(player.playing)}, volume ${player.volume ?? 'none'}`));
+    player.on('change', () => log('player', `power ${player.power}, ${player.playing.state}, ${player.playing.title ? 'titled' : 'untitled'}, ${times(player.playing)}, volume ${player.volume ?? 'none'}, ${player.group ? 'in an AirPlay session' : 'on its own'}`));
     player.on('close', reason => { closed = reason; log('player closed', reason); });
     if (player.playing.artwork) {
       try {
@@ -181,7 +182,7 @@ if (watch > 0 && (link || player)) {
 
 const snapshotTime = Date.now();
 if (link) live.link = { power: link.power, volume: link.volume, controls: link.controls };
-if (player) live.player = { power: player.power, playing: player.playing, volume: player.volume, closed };
+if (player) live.player = { power: player.power, playing: player.playing, volume: player.volume, ...groupOf(player), closed };
 link?.close();
 player?.close();
 

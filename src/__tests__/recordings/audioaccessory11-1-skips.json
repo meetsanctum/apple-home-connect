@@ -1124,6 +1124,7 @@
         "artworkId": "artworkIdentifier-72"
       },
       "volume": 26,
+      "group": "groupUID-7",
       "closed": null
     }
   }

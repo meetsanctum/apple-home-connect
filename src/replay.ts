@@ -31,7 +31,8 @@ export interface RecordingFile {
 
 export interface ReplayResult {
   link?: { power: Power; volume: VolumeSteps; controls: number | null };
-  player?: { power: Power; playing: Playing; volume?: number | null; closed: string | null };
+  /** `group` only where it plays in an AirPlay session, so recordings from before it compare as they were. */
+  player?: { power: Power; playing: Playing; volume?: number | null; group?: string; closed: string | null };
 }
 
 /** Compare the values the scrub preserves, at millisecond precision for playback timing. */
@@ -261,6 +262,9 @@ export class ReplayMrp extends EventEmitter implements MrpTransport {
 
 const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
 
+/** A player's `group` for a result, where it has one. */
+export const groupOf = (player: { group: string | null }): { group?: string } => player.group === null ? {} : { group: player.group };
+
 /** What the library's link and player make of a recording. */
 export async function replay(entries: Recorded[], info = { name: 'Box', model: 'AppleTV14,1' }, snapshotAt?: number): Promise<ReplayResult> {
   const result: ReplayResult = {};
@@ -287,7 +291,7 @@ export async function replay(entries: Recorded[], info = { name: 'Box', model: '
     await settle();
     await transport.finish();
     clock?.advance(snapshotAt ?? lastMrp.at);
-    result.player = { power: player.power, playing: player.playing, volume: player.volume, closed };
+    result.player = { power: player.power, playing: player.playing, volume: player.volume, ...groupOf(player), closed };
     player.close();
   }
   return result;

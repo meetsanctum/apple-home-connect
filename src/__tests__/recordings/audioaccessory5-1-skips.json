@@ -1018,6 +1018,7 @@
         "artworkId": "artworkIdentifier-65"
       },
       "volume": 25.8,
+      "group": "groupUID-7",
       "closed": null
     }
   }

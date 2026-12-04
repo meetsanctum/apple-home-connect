@@ -333,6 +333,12 @@ export class FakeAirPlay {
   volume?: number;
   /** The output its DeviceInfo names, where it has a volume. */
   readonly outputId = 'output-1';
+  /**
+   * The AirPlay session it plays in with others, as a HomePod an iPhone plays to: its DeviceInfo
+   * then names its output and the session, and a request to leave it, naming its output in the
+   * cluster-aware field, ends it. Anything else it turns down, as a HomePod does, with error 25.
+   */
+  airplayGroup?: string;
   /** Ports the box names in SETUP, where a test wants others than its own. */
   eventPort?: number;
   dataPort?: number;
@@ -358,8 +364,24 @@ export class FakeAirPlay {
     this.hap = hap;
     this.handlers.set(MessageType.DeviceInfo, () => [{
       type: MessageType.DeviceInfo,
-      '.deviceInfoMessage': { uniqueIdentifier: 'box', name: 'Box', logicalDeviceCount: 1, ...(this.volume === undefined ? {} : { deviceUID: this.outputId }) },
+      '.deviceInfoMessage': {
+        uniqueIdentifier: 'box', name: 'Box', logicalDeviceCount: 1,
+        ...(this.volume === undefined && this.airplayGroup === undefined ? {} : { deviceUID: this.outputId }),
+        ...(this.airplayGroup === undefined ? {} : { groupUID: this.airplayGroup, isGroupLeader: false, isAirplayActive: true }),
+      },
     }]);
+    this.handlers.set(MessageType.ModifyOutputContextRequest, request => {
+      const leaving = request['.modifyOutputContextRequestMessage']?.clusterAwareRemovingDevices ?? [];
+      if (this.airplayGroup === undefined || !leaving.includes(this.outputId)) {
+        return [{ errorCode: 25, errorDescription: "The client's application cancelled the operation." }];
+      }
+      this.airplayGroup = undefined;
+      // A HomePod answers with an envelope of type 0 that carries nothing but the request's identifier.
+      return [
+        { type: 0 },
+        { type: MessageType.DeviceInfoUpdate, identifier: undefined, '.deviceInfoMessage': { groupUID: 'own', isGroupLeader: true, isAirplayActive: false } },
+      ];
+    });
     this.handlers.set(MessageType.GetVolumeControlCapabilities, () => [{
       type: MessageType.GetVolumeControlCapabilitiesResult,
       '.getVolumeControlCapabilitiesResultMessage': {

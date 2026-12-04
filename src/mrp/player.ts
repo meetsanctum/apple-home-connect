@@ -4,6 +4,7 @@ import { MRPMessage, MessageType, ConnectionState, MRP_ERROR_NO_NOW_PLAYING_CLIE
 import { PlayerState as PlayerModel, carriesState, DEFAULT_PLAYER } from './player-state.js';
 import { MrpRefused, type MrpSession } from './session.js';
 import { VolumeState } from './volume.js';
+import { GroupState } from './group.js';
 import { HomePodReports } from './homepod-reports.js';
 import { nothingPlaying, pictureTypeOf, playingOf } from './playing.js';
 import { Command } from '../supported-command.js';
@@ -50,6 +51,7 @@ export class MrpPlayer extends EventEmitter implements Player {
   playing: Playing = { ...nothingPlaying };
   private model = new PlayerModel();
   private readonly sound: VolumeState;
+  private readonly airplay = new GroupState();
   /** The question for the box's level, while one is open. */
   private asking?: { done?: Promise<void> };
   /** How many volume questions have ended, answered or not: opening waits for the first two. */
@@ -137,6 +139,7 @@ export class MrpPlayer extends EventEmitter implements Player {
       changed = true;
     }
     if (this.sound.update(message)) changed = true;
+    if (this.airplay.update(message)) changed = true;
     this.askVolume();
     if (changed) this.emit('change');
   }
@@ -169,6 +172,22 @@ export class MrpPlayer extends EventEmitter implements Player {
 
   get volume(): number | null {
     return this.sound.level;
+  }
+
+  get group(): string | null {
+    return this.airplay.group;
+  }
+
+  async leaveGroup(): Promise<void> {
+    if (this.ended) throw new Closed('The player is closed');
+    const device = this.airplay.device;
+    if (this.airplay.group === null || device === undefined) throw new Refused('The box plays in no AirPlay session');
+    try {
+      await this.session.request(MRPMessage.leaveOutputContext(device), undefined);
+    } catch (error) {
+      if (error instanceof MrpRefused) throw new Refused(`The box refused to leave its AirPlay session: error ${error.errorCode}`, { cause: error });
+      throw error;
+    }
   }
 
   /** Ask for the box's level, where it takes one that isn't known. */
