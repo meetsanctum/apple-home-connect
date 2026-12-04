@@ -71,6 +71,13 @@ describe('recordings of real boxes', () => {
     expect(files).toEqual(expect.arrayContaining(['appletv6-2-youtube-paused.json', 'appletv14-1-netflix.json']));
   });
 
+  it('keeps a HomePod in its group when it first reports power off after a leave request', async () => {
+    const file = JSON.parse(readFileSync(join(dir, 'audioaccessory6-1-leave-playing.json'), 'utf8')) as RecordingFile;
+    const entries = file.entries.filter(entry => entry.at <= 4_547);
+    const result = await replay(entries, { name: 'Box', model: file.box.model });
+    expect(result.player).toMatchObject({ power: 'off', group: 'groupUID-7' });
+  });
+
   for (const name of files) {
     it(name, async () => {
       const file = JSON.parse(readFileSync(join(dir, name), 'utf8')) as RecordingFile;

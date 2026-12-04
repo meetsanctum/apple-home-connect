@@ -10,4 +10,4 @@ export const idOf = (value: unknown): string | undefined =>
 
 /** Its own output: a stereo pair's cluster, which both HomePods in it name, else its own device. */
 export const outputOf = (info: DeviceInfoMessage | undefined): string | undefined =>
-  idOf(info?.clusterID) ?? idOf(info?.deviceUID);
+  idOf(info?.clusterID || info?.deviceUID);

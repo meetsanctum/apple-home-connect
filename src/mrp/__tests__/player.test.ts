@@ -70,7 +70,7 @@ it('refuses to leave a session when the box reports no output ID', async () => {
 it('resolves a leave request on acknowledgment while a paused HomePod stays in the group', async () => {
   const { player, transport } = playerWithTransport(undefined, true);
   try {
-    transport.push({ type: MessageType.DeviceInfo, '.deviceInfoMessage': { deviceUID: 'speaker', groupUID: 'session', isAirplayActive: true } });
+    transport.push({ type: MessageType.DeviceInfo, '.deviceInfoMessage': { deviceUID: 'speaker', clusterID: 'pair', groupUID: 'session', isAirplayActive: true } });
     transport.push({ type: MessageType.SetState, '.setStateMessage': { playerPath, playbackState: PlaybackState.Paused } });
     expect(player.playing.state).toBe('paused');
     expect(player.group).toBe('session');
@@ -78,6 +78,7 @@ it('resolves a leave request on acknowledgment while a paused HomePod stays in t
     const leave = player.leaveGroup();
     const [request] = transport.requests;
     expect(request?.type).toBe(MessageType.ModifyOutputContextRequest);
+    expect(request?.['.modifyOutputContextRequestMessage']?.clusterAwareRemovingDevices).toEqual(['pair']);
     transport.push({ type: 0, identifier: request!.identifier });
 
     await expect(Promise.race([leave, flush().then(() => 'pending')])).resolves.toBeUndefined();

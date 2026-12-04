@@ -115,18 +115,23 @@ session's id too. A session can hold one speaker; `group` is null where nothing
 plays to a box over AirPlay and it leads no other. Pause, play and skip reach
 the whole session, since the speakers pass them on to the phone.
 
-`leaveGroup()` takes one speaker out, as the phone's speaker picker does: it
-stops and the others play on. It resolves once the box takes the request, not
-once it has left: a HomePod an iPhone played to said it was off, left about 9 s
-later, then reported `group` null and was on again. In a paused session a
-HomePod was off for about 8 s too and stayed, so watch `group` for which
-happened. It
-throws `Refused` where the box plays in no session, doesn't say its own output,
-or turns it down.
+`leaveGroup()` asks this output to leave the session. It resolves when the box
+acknowledges the request. Watch `group` to see whether it leaves. A HomePod in
+a playing session reported power off, then `group` null about 9 s after the
+request, then power on. A HomePod in a paused session acknowledged the request,
+reported power off for about 8 s, and stayed in the group. `leaveGroup()` throws
+`Refused` where the box plays in no session, doesn't say its own output, or
+turns it down.
 
 ```ts
-if (kitchen.group !== null && kitchen.group === livingRoom.group) {
-  await kitchen.leaveGroup(); // The living room plays on; kitchen.group follows.
+let group = kitchen.group;
+kitchen.on('change', () => {
+  if (kitchen.group === group) return;
+  group = kitchen.group;
+  console.log('Kitchen AirPlay group:', group);
+});
+if (group !== null && group === livingRoom.group) {
+  await kitchen.leaveGroup();
 }
 ```
 
@@ -183,8 +188,9 @@ watches for changes and closes, changing nothing on the box. A command such as
 `--command pause`, or `--command volume --level 30`, needs `--yes` too. A
 Companion command, such as `--command wake`, goes before the player opens,
 `--player-after 2` seconds later; each `--then pause@25` goes that many seconds
-into the watch. `--then leave@5` asks a HomePod to leave its AirPlay session;
-the player's changes after it say whether it did. `--record` writes the
+into the watch. `--watch 20 --then leave@5 --yes` asks a HomePod to leave its
+AirPlay session after 5 seconds and watches for changes for 20 seconds total.
+The player's changes say whether it left. `--record` writes the
 session, scrubbed, with what the library made of it; recordings in
 `src/__tests__/recordings` are replayed by the tests.
 
