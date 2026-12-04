@@ -117,9 +117,10 @@ the whole session, since the speakers pass them on to the phone.
 
 `leaveGroup()` takes one speaker out, as the phone's speaker picker does: it
 stops and the others play on. It resolves once the box takes the request, not
-once it has left: a HomePod an iPhone played to left about 9 s later and then
-reported `group` null. In a paused session a HomePod took the request, said it
-was off for about 8 s and stayed, so watch `group` for which happened. It
+once it has left: a HomePod an iPhone played to said it was off, left about 9 s
+later, then reported `group` null and was on again. In a paused session a
+HomePod was off for about 8 s too and stayed, so watch `group` for which
+happened. It
 throws `Refused` where the box plays in no session, doesn't say its own output,
 or turns it down.
 

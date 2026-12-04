@@ -9,14 +9,15 @@
 - `leaveGroup()` takes a box out of that session, as the phone's speaker picker
   does, while the others play on: a ModifyOutputContextRequest naming the box's
   own output, a stereo pair's cluster where it has one, as cluster-aware. It
-  resolves once the box takes the request; a HomePod an iPhone played to left
-  about 9 s later, and in a paused session one took it and stayed. It throws
+  resolves once the box takes the request; a HomePod an iPhone played to said
+  it was off, left about 9 s later and was on again, and in a paused session
+  one took it and stayed. It throws
   `Refused` where the box plays in no session, doesn't say its own output, or
   turns it down.
 - `check` says whether a player is in an AirPlay session, and takes `leave` as a
   command; a recording's expected result has `group` where the player had one.
-- A recording of a HomePod mini (2nd generation) asked to leave a paused
-  session, and four HomePod recordings' expected results with their `group`,
+- Recordings of a HomePod (2nd generation) leaving a playing session and a
+  HomePod mini (2nd generation) asked to leave a paused one, and four HomePod recordings' expected results with their `group`,
   one of them a HomePod mini leading a HomePod.
 
 ## 0.3.0

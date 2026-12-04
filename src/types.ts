@@ -176,9 +176,9 @@ export interface Player {
   /**
    * Take it out of its AirPlay session, as the sender's speaker picker does: it stops, and the
    * others in `group` play on. It resolves once the box takes the request, before it has left: a
-   * HomePod an iPhone plays to left about 9 s later and then reported `group` null. In a paused
-   * session one took the request, said it was off for about 8 s, and stayed, so `group` says
-   * which happened. A box that doesn't answer in 5 s throws `Unreachable`, and may leave anyway.
+   * HomePod an iPhone plays to said it was off, left about 9 s later, then reported `group` null
+   * and was on again. In a paused session one was off for about 8 s too, and stayed, so `group`
+   * says which happened. A box that doesn't answer in 5 s throws `Unreachable`, and may leave anyway.
    * Pause, play and skip, by contrast, reach the whole session.
    * @throws Refused where it plays in no AirPlay session, doesn't say its own output, or turns it
    * down, Unreachable or Closed
