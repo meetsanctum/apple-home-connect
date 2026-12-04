@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- A player opens once it has the first volume answer, or the next one where
+  the box's output changed meanwhile. A box that keeps changing its output
+  opens without a level, and its level comes later as a change. Before, such
+  a box kept the player opening for as long as it went on.
+
 ## 0.2.0
 
 HomePods.

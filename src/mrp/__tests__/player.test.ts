@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { expect, it } from 'vitest';
 import { PlaybackState } from '../../now-playing-info.js';
 import type { PlayerState } from '../../types.js';
-import { MRPMessage, MessageType } from '../messages.js';
+import { MRPMessage, MessageType, MRP_ERROR_NO_NOW_PLAYING_CLIENT } from '../messages.js';
 import { MrpPlayer } from '../player.js';
 import { MrpSession, type MrpTransport } from '../session.js';
 import type { ProtocolMessage } from '../types.js';
@@ -89,6 +89,44 @@ it('waits for the new volume when the output changes during startup', async () =
 
     transport.push(volumeReply(queries[1]!, 0.6));
     await expect(opening).resolves.toBe(60);
+  } finally {
+    player.close();
+  }
+});
+
+it.each(['before', 'after'])('opens without a level when playback answers %s two stale volume replies', async order => {
+  const { player, transport } = playerWithTransport();
+  try {
+    let changes = 0;
+    player.on('change', () => changes++);
+    const opening = player.start().then(() => player.volume);
+    transport.push({ type: MessageType.DeviceInfo, '.deviceInfoMessage': { deviceUID: 'speaker' } });
+    transport.push(volumeControl(true));
+    await flush();
+    const queue = transport.requests.find(each => each.type === MessageType.PlaybackQueueRequest)!;
+    const queueReply = { identifier: queue.identifier, errorCode: MRP_ERROR_NO_NOW_PLAYING_CLIENT };
+    if (order === 'before') {
+      transport.push(queueReply);
+      await flush();
+    }
+
+    // Each answer comes after the output changed again, so none is current.
+    const outputs = ['pair', 'speaker'];
+    for (const [round, output] of outputs.entries()) {
+      transport.push({ type: MessageType.DeviceInfoUpdate, '.deviceInfoMessage': { clusterID: output } });
+      transport.push(volumeReply(volumeQueries(transport)[round]!, 0.3));
+      await flush();
+    }
+    if (order === 'after') transport.push(queueReply);
+    await expect(Promise.race([opening, flush()])).resolves.toBeNull();
+
+    const queries = volumeQueries(transport);
+    expect(queries).toHaveLength(outputs.length + 1);
+    changes = 0;
+    transport.push(volumeReply(queries.at(-1)!, 0.6));
+    await flush();
+    expect(player.volume).toBe(60);
+    expect(changes).toBe(1);
   } finally {
     player.close();
   }
