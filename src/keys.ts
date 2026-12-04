@@ -18,11 +18,15 @@ export interface Keys<Service extends PairingService = PairingService> {
   serverId: string;
 }
 
+/** Keys as a connection takes them: with their service, or without, as saved before it was added. */
+export type SavedKeys<Service extends PairingService = PairingService> = Omit<Keys<Service>, 'service'> & {
+  readonly service?: Service;
+};
+
 const key32 = /^[0-9a-f]{64}$/i;
 
 /** Keys as the protocol layers take them. @throws TypeError where a field is missing or not 32 bytes of hex. */
-export function credentialsOf(keys: Keys, service: PairingService): HAPCredentials {
-  // Saved keys from before the tag was added can still be read by JavaScript callers.
+export function credentialsOf(keys: SavedKeys, service: PairingService): HAPCredentials {
   if (keys?.service !== undefined && keys.service !== service) throw new TypeError(`Keys: expected ${service} pairing keys`);
   for (const field of ['clientLTSK', 'clientLTPK', 'serverLTPK'] as const) {
     if (typeof keys?.[field] !== 'string' || !key32.test(keys[field])) throw new TypeError(`Keys: ${field} must be 32 bytes of hex`);
@@ -59,7 +63,7 @@ export function keysOf<Service extends PairingService>(credentials: HAPCredentia
  * other's events and leave the older sessions deaf. This one comes from the pairing's client id:
  * no other client has it, and it stays the same across restarts.
  */
-export function clientDeviceIdOf(keys: Pick<Keys, 'clientId'>): string {
+export function clientDeviceIdOf(keys: Pick<SavedKeys, 'clientId'>): string {
   const id = createHash('sha256').update(keys.clientId).digest();
   // A locally administered, unicast address.
   id[0] = (id[0]! & 0xfc) | 0x02;

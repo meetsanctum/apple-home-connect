@@ -5,7 +5,7 @@
  * has only the player, which pairs afresh without a code on every connection.
  */
 export { pairAirPlay, pairCompanion, connectCompanion, connectPlayer, connectHomePod } from './api.js';
-export { clientDeviceIdOf, type Keys, type PairingService } from './keys.js';
+export { clientDeviceIdOf, type Keys, type SavedKeys, type PairingService } from './keys.js';
 export { kindOf, modelName, type BoxKind } from './models.js';
 export {
   AppleHomeError, WrongCode, CodeExpired, NotAllowed, PairingLost, Unreachable, Sleeping, Refused, ProtocolError, Closed,

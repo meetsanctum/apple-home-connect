@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0
+
+- A HomePod's `playing` is what it means. A new item has no length or position
+  until it says its own, rather than the last item's; a paused item is where it
+  was when the pause was heard, rather than where it last started, and played
+  again it goes on from there until the HomePod says its new place; a pause
+  within 3 s of a new item while it played, as a skip can pass through, is
+  playing until that while is over. An Apple TV's reports pass as they are.
+- `Link.closed` and `Player.closed` say whether it has closed, on either side.
+- `picture()` gives bytes of its own rather than a view into the box's reply.
+- `connectCompanion` and `connectPlayer` take keys without `service`, as saved
+  before it was added (`SavedKeys`).
+- `check` sends a Companion command before the player opens, `--player-after`
+  seconds later, and commands during the watch with `--then <command>@<s>`; its
+  replay compares how the player closed too.
+- `scrub()` moves a recording's playback times to a fixed start and leaves out
+  `playbackStateTimestamp`, so a recording no longer says when it was made; a
+  recording's first MRP entry carries `startedAt`, its clock at offset zero.
+- Recordings of an Apple TV 4K (1st generation) waking and going to sleep, and
+  of a HomePod mini and a HomePod mini (2nd generation) skipping, pausing and
+  playing again, the latter replayed in time.
+
 ## 0.2.1
 
 - A player opens once it has the first volume answer, or the next one where

@@ -169,7 +169,7 @@ export class PlayerState {
   }
 
   /** Apply a state/metadata/lifecycle message; true when the active snapshot may have changed. */
-  update(type: number, payload: Payload): boolean {
+  update(type: number, payload: Payload, reported?: { duration?: boolean }): boolean {
     const path = payload.playerPath ?? {};
     const clientInfo = payload.client ?? path.client ?? {};
     const bundle: string = cut(clientInfo.bundleIdentifier ?? EMPTY_CLIENT);
@@ -260,6 +260,7 @@ export class PlayerState {
         }));
         player.location = location;
         const selected = player.items[location];
+        if (reported && Object.hasOwn(selected?.metadata ?? {}, 'duration')) reported.duration = true;
         // A queue sent again for the same item, as with its picture, may leave the live flag out.
         if (selected?.identifier !== undefined && selected.identifier === previous?.identifier &&
           selected.metadata?.isAlwaysLive === undefined && typeof live === 'boolean') {
@@ -275,6 +276,7 @@ export class PlayerState {
       if (payload.nowPlayingInfo !== undefined) {
         const directPayload = payload.nowPlayingInfo;
         const fields = retain(directPayload, DIRECT_FIELDS);
+        if (reported && Object.hasOwn(fields, 'duration')) reported.duration = true;
         const nextIdentifier = stableIdentifier(fields.uniqueIdentifier);
         const previousIdentifier = stableIdentifier(player.direct.uniqueIdentifier);
         const previousMetadata = payload.playbackQueue === undefined ? player.items[player.location]?.metadata : undefined;
@@ -302,6 +304,7 @@ export class PlayerState {
           const changes = retain(item.metadata, METADATA_FIELDS);
           existing.metadata = { ...existing.metadata, ...changes };
           if (existing === player.items[player.location]) {
+            if (reported && Object.hasOwn(changes, 'duration')) reported.duration = true;
             this.retainPacked(player, item.metadata, active);
             if (Number.isFinite(changes.playbackRate)) player.hasPlaybackRateSincePause = true;
             for (const field of SHARED_FIELDS) {

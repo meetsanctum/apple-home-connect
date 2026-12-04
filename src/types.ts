@@ -66,6 +66,8 @@ export interface Link {
    * pauses or stops playing, and stay for a paused item while the box sleeps.
    */
   readonly controls: number | null;
+  /** Whether it has closed, on either side. */
+  readonly closed: boolean;
   /** Something it says changed: its power, its volume steps or its controls. */
   on(event: 'change', listener: () => void): this;
   /** Either side closed it, or the box stopped answering. Not emitted after `close()`. */
@@ -130,8 +132,14 @@ export interface Picture {
 
 /** A connection to one box's player, MRP over AirPlay: what plays, playback and volume. */
 export interface Player {
+  /** Whether it has closed, on either side. */
+  readonly closed: boolean;
   /** Whether it's on, as the box tells each session. */
   readonly power: Power;
+  /**
+   * What plays. A HomePod's is what it means: a new item has no times until it says its own, a
+   * paused item's position is where it paused, and a skip doesn't pass through a short pause.
+   */
   readonly playing: Playing;
   /**
    * Its volume from 0 to 100, where the box knows one, as a HomePod does; null before it says,
@@ -153,7 +161,10 @@ export interface Player {
    * @throws Refused where the box takes no level now, Unreachable or Closed
    */
   setVolume(level: number): Promise<void>;
-  /** The playing item's picture at about `size` px (600 by default), or null where it has none. */
+  /**
+   * The playing item's picture at about `size` px (600 by default), or null where it has none. Its
+   * bytes are its own.
+   */
   picture(size?: number): Promise<Picture | null>;
   close(): void;
 }

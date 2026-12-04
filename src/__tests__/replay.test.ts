@@ -9,7 +9,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connectCompanion, connectPlayer, pairAirPlay, pairCompanion } from '../index.js';
 import { createRecording, fromJson, scrub, toJson, type Recorded } from '../record.js';
 import { nowPlayingDataOf, packNowPlayingData } from '../mrp/packed-info.js';
-import { replay, ReplayMrp, type RecordingFile } from '../replay.js';
+import { recordingShape, replay, ReplayMrp, type RecordingFile } from '../replay.js';
+import { nothingPlaying } from '../mrp/playing.js';
 import { MRPMessage, MessageType } from '../mrp/messages.js';
 import { MrpRefused, MrpSession } from '../mrp/session.js';
 import { FakeAirPlay, FakeCompanion, FakeHap } from './fake-box.js';
@@ -73,9 +74,37 @@ describe('recordings of real boxes', () => {
   for (const name of files) {
     it(name, async () => {
       const file = JSON.parse(readFileSync(join(dir, name), 'utf8')) as RecordingFile;
-      expect(await replay(file.entries, { name: 'Box', model: file.box.model })).toEqual(file.expected);
+      expect(await replay(file.entries, { name: 'Box', model: file.box.model }, file.snapshotAt)).toEqual(file.expected);
     });
   }
+});
+
+it('keeps distinct close reasons in the recording comparison', () => {
+  const player = { power: 'off', playing: nothingPlaying, closed: 'sleep' } as const;
+  expect(recordingShape({ player })).not.toEqual(recordingShape({ player: { ...player, closed: 'closed' } }));
+});
+
+it('shifts playback timestamps together while scrubbing recordings', () => {
+  const startedAt = Date.UTC(2025, 0, 1);
+  const syntheticStart = Date.UTC(2020, 0, 1);
+  const seconds = (time: number) => (time - Date.UTC(2001, 0, 1)) / 1000;
+  const message = {
+    '.setStateMessage': {
+      playbackStateTimestamp: seconds(startedAt - 1000),
+      nowPlayingInfo: { timestamp: seconds(startedAt + 250) },
+      playbackQueue: { contentItems: [{ metadata: { elapsedTimeTimestamp: seconds(startedAt - 500) } }] },
+    },
+  };
+  const [entry] = scrub([{ at: 100, startedAt, channel: 'mrp', direction: 'in', message }]);
+  expect(entry).toMatchObject({
+    at: 100,
+    startedAt: syntheticStart,
+    message: { '.setStateMessage': {
+      nowPlayingInfo: { timestamp: seconds(syntheticStart + 250) },
+      playbackQueue: { contentItems: [{ metadata: { elapsedTimeTimestamp: seconds(syntheticStart - 500) } }] },
+    } },
+  });
+  expect((entry!.message as typeof message)['.setStateMessage']).not.toHaveProperty('playbackStateTimestamp');
 });
 
 it.each([false, true])('replays a late volume reply with later volume push %s', async pushLevel => {

@@ -8,17 +8,21 @@
  *   pnpm build && node scripts/check.mjs --keys box.json --address 192.168.1.20 \
  *     --companion-port 49153 [--airplay-port 7000] [--model AppleTV14,1] [--name "Living Room"] \
  *     [--watch 20] [--record recording.json] [--command pause --yes]
+ *     [--command wake --player-after 2 --yes] [--then pause@5 --then play@15 --yes]
  *   node scripts/check.mjs --homepod --address 192.168.1.30 [--model AudioAccessory5,1] \
  *     [--watch 20] [--record recording.json] [--command volume --level 30 --yes]
  *
  * box.json holds the keys as { "airplay": Keys, "companion": Keys }; either may be left out to
- * check one side. --record writes the session, scrubbed of names, ids and keys, with what the
- * library made of it, for src/__tests__/recordings.
+ * check one side. --record writes the session, scrubbed of names, ids, keys and actual playback
+ * times, with what the library made of it, for src/__tests__/recordings. A Companion command goes
+ * before the player opens, `--player-after` seconds later; a player command goes once it has. Each `--then
+ * <command>@<seconds>` goes that long into the watch.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { connectCompanion, connectHomePod, connectPlayer, createRecording, scrub } from '../dist/index.js';
-import { replay } from '../dist/replay.js';
+import { mrpStart } from '../dist/record.js';
+import { recordingShape, replay } from '../dist/replay.js';
 
 const { values: args } = parseArgs({
   options: {
@@ -33,12 +37,16 @@ const { values: args } = parseArgs({
     watch: { type: 'string', default: '10' },
     record: { type: 'string' },
     command: { type: 'string' },
+    'player-after': { type: 'string', default: '0' },
+    then: { type: 'string', multiple: true, default: [] },
     yes: { type: 'boolean', default: false },
   },
 });
 
 const LINK_COMMANDS = ['wake', 'sleep', 'volumeUp', 'volumeDown'];
 const PLAYER_COMMANDS = ['play', 'pause', 'stop', 'next', 'previous', 'volume'];
+const MAX_TIMER_MS = 2_147_483_647;
+const validDelay = seconds => Number.isFinite(seconds) && seconds >= 0 && seconds * 1000 <= MAX_TIMER_MS;
 
 if (!args.address || (!args.keys && !args.homepod)) {
   console.error('Usage: node scripts/check.mjs (--keys box.json | --homepod) --address <ip> [--companion-port <port>] [--airplay-port 7000] …');
@@ -54,8 +62,32 @@ if (args.command && !LINK_COMMANDS.includes(args.command) && !PLAYER_COMMANDS.in
   console.error(`--command is one of ${[...LINK_COMMANDS, ...PLAYER_COMMANDS].join(', ')}`);
   process.exit(2);
 }
-if (args.command && !args.yes) {
-  console.error(`--command ${args.command} changes the box: add --yes once whoever is in the room knows.`);
+const watch = Number(args.watch);
+if (!validDelay(watch)) {
+  console.error('--watch needs a number of seconds in the timer range');
+  process.exit(2);
+}
+const steps = args.then.map(step => {
+  const [command, delay, extra] = step.split('@');
+  return { command, at: delay?.trim() && extra === undefined ? Number(delay) : NaN };
+});
+for (const { command, at } of steps) {
+  if (!(LINK_COMMANDS.includes(command) || PLAYER_COMMANDS.includes(command)) || command === 'volume' || !validDelay(at)) {
+    console.error('--then needs a command other than volume and a number of seconds in the timer range');
+    process.exit(2);
+  }
+  if (at >= watch) {
+    console.error('--then must be scheduled before the watch ends');
+    process.exit(2);
+  }
+}
+if ((args.command || steps.length) && !args.yes) {
+  console.error(`--command and --then change the box: add --yes once whoever is in the room knows.`);
+  process.exit(2);
+}
+const playerAfter = Number(args['player-after']);
+if (!validDelay(playerAfter)) {
+  console.error('--player-after needs a number of seconds in the timer range');
   process.exit(2);
 }
 
@@ -77,7 +109,7 @@ const fail = (what, error) => { results.push(false); log('FAIL', what, error?.na
 
 let link;
 let player;
-let live = {};
+const live = {};
 
 if (keys.companion && args['companion-port']) {
   try {
@@ -91,6 +123,26 @@ if (keys.companion && args['companion-port']) {
   }
 }
 
+async function send(command) {
+  try {
+    if (LINK_COMMANDS.includes(command)) {
+      if (!link) throw new Error('No Companion link for that command');
+      await link[command]();
+    } else {
+      if (!player) throw new Error('No player for that command');
+      if (command === 'volume') await player.setVolume(level);
+      else await player.send(command);
+    }
+    pass(`Command ${command}`);
+  } catch (error) {
+    fail(`Command ${command}`, error);
+  }
+}
+
+if (args.command && LINK_COMMANDS.includes(args.command)) await send(args.command);
+if (playerAfter > 0) await new Promise(resolve => setTimeout(resolve, playerAfter * 1000));
+
+let closed = null;
 if (keys.airplay || args.homepod) {
   try {
     const airplay = { address: args.address, port: Number(args['airplay-port']) };
@@ -98,8 +150,11 @@ if (keys.airplay || args.homepod) {
     const { state, app, kind, duration, live: stream } = player.playing;
     pass('Player', `power ${player.power}, ${state}${app ? ` in ${app.name}` : ''}${kind ? `, ${kind}` : ''}${stream ? ', live' : ''}${duration ? `, ${Math.round(duration)} s` : ''}, volume ${player.volume ?? 'none'}`);
     log('player can', ['play', 'pause', 'stop', 'next', 'previous', 'seek'].map(each => `${each} ${player.can(each)}`).join(', '));
-    player.on('change', () => log('player', `power ${player.power}, ${player.playing.state}, volume ${player.volume ?? 'none'}`));
-    player.on('close', reason => log('player closed', reason));
+    const times = ({ position, positionAt, duration }) => position === undefined
+      ? 'no position'
+      : `at ${position.toFixed(1)} s ${((Date.now() - positionAt) / 1000).toFixed(1)} s ago${duration === undefined ? '' : ` of ${Math.round(duration)} s`}`;
+    player.on('change', () => log('player', `power ${player.power}, ${player.playing.state}, ${player.playing.title ? 'titled' : 'untitled'}, ${times(player.playing)}, volume ${player.volume ?? 'none'}`));
+    player.on('close', reason => { closed = reason; log('player closed', reason); });
     if (player.playing.artwork) {
       try {
         const picture = await player.picture();
@@ -113,30 +168,20 @@ if (keys.airplay || args.homepod) {
   }
 }
 
-if (args.command) {
-  try {
-    if (LINK_COMMANDS.includes(args.command)) {
-      if (!link) throw new Error('No Companion link for that command');
-      await link[args.command]();
-    } else {
-      if (!player) throw new Error('No player for that command');
-      if (args.command === 'volume') await player.setVolume(level);
-      else await player.send(args.command);
-    }
-    pass(`Command ${args.command}`);
-  } catch (error) {
-    fail(`Command ${args.command}`, error);
-  }
-}
+if (args.command && !LINK_COMMANDS.includes(args.command)) await send(args.command);
 
-const watch = Number(args.watch);
 if (watch > 0 && (link || player)) {
   log(`watching for ${watch} s`);
+  const pending = [];
+  const timers = steps.map(({ command, at }) => setTimeout(() => { pending.push(send(command)); }, at * 1000));
   await new Promise(resolve => setTimeout(resolve, watch * 1000));
+  timers.forEach(clearTimeout);
+  await Promise.all(pending);
 }
 
+const snapshotTime = Date.now();
 if (link) live.link = { power: link.power, volume: link.volume, controls: link.controls };
-if (player) live.player = { power: player.power, playing: player.playing, volume: player.volume };
+if (player) live.player = { power: player.power, playing: player.playing, volume: player.volume, closed };
 link?.close();
 player?.close();
 
@@ -144,16 +189,15 @@ if (args.record) {
   const scrubbed = scrub(entries);
   const version = entries.find(entry => entry.channel === 'mrp' && entry.direction === 'in' && JSON.stringify(entry.message).includes('systemBuildVersion'));
   const build = version ? /"systemBuildVersion":"([^"]+)"/.exec(JSON.stringify(version.message))?.[1] : undefined;
-  const expected = await replay(scrubbed, { name: 'Box', model });
-  // A replay must agree with the live session on everything the scrub keeps: strings become
-  // placeholders, but stay empty where they were empty, and everything else is as it was.
-  const words = new Set(['power', 'volume', 'state', 'kind', 'id']);
-  const shape = value => JSON.parse(JSON.stringify(value ?? null, (key, each) => typeof each === 'string' && each !== '' && !words.has(key) ? 'text' : each));
-  const replayed = { link: expected.link, player: expected.player && { power: expected.player.power, playing: expected.player.playing, volume: expected.player.volume } };
-  const agrees = !expected.player?.closed && JSON.stringify(shape(replayed)) === JSON.stringify(shape(live));
-  if (agrees) pass('Replay of the recording');
-  else fail('Replay of the recording', new Error(`live ${JSON.stringify(shape(live))}, replayed ${JSON.stringify(shape(replayed))}${expected.player?.closed ? `, closed by ${expected.player.closed}` : ''}`));
-  writeFileSync(args.record, `${JSON.stringify({ box: { model, version: build ?? 'unknown' }, entries: scrubbed, expected }, null, 2)}\n`);
+  const start = mrpStart(entries);
+  const scrubbedStart = mrpStart(scrubbed);
+  const snapshotAt = start === undefined ? undefined : snapshotTime - start;
+  const expected = await replay(scrubbed, { name: 'Box', model }, snapshotAt);
+  const replayedShape = recordingShape(expected);
+  const liveShape = recordingShape(live, start === undefined ? 0 : scrubbedStart - start);
+  if (isDeepStrictEqual(replayedShape, liveShape)) pass('Replay of the recording');
+  else fail('Replay of the recording', new Error(`live ${JSON.stringify(liveShape)}, replayed ${JSON.stringify(replayedShape)}`));
+  writeFileSync(args.record, `${JSON.stringify({ box: { model, version: build ?? 'unknown' }, entries: scrubbed, snapshotAt, expected }, null, 2)}\n`);
   log('wrote', args.record, `${scrubbed.length} messages`);
 }
 
