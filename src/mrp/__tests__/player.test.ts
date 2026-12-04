@@ -94,6 +94,38 @@ it('waits for the new volume when the output changes during startup', async () =
   }
 });
 
+it('opens without a level when the output keeps changing during startup', async () => {
+  const { player, transport } = playerWithTransport();
+  try {
+    let changes = 0;
+    player.on('change', () => changes++);
+    const opening = player.start().then(() => player.volume);
+    transport.push({ type: MessageType.DeviceInfo, '.deviceInfoMessage': { deviceUID: 'speaker' } });
+    transport.push({ type: MessageType.SetNowPlayingClient, '.setNowPlayingClientMessage': { client: {} } });
+    transport.push(volumeControl(true));
+    await flush();
+
+    // Each answer comes after the output changed again, so none is current.
+    const outputs = ['pair', 'speaker', 'pair'];
+    for (const [round, output] of outputs.entries()) {
+      transport.push({ type: MessageType.DeviceInfoUpdate, '.deviceInfoMessage': { clusterID: output } });
+      transport.push(volumeReply(volumeQueries(transport)[round]!, 0.3));
+      await flush();
+    }
+    await expect(opening).resolves.toBeNull();
+
+    const queries = volumeQueries(transport);
+    expect(queries).toHaveLength(outputs.length + 1);
+    changes = 0;
+    transport.push(volumeReply(queries.at(-1)!, 0.6));
+    await flush();
+    expect(player.volume).toBe(60);
+    expect(changes).toBe(1);
+  } finally {
+    player.close();
+  }
+});
+
 it('keeps processing updates when a listener throws on a volume reply after startup', async () => {
   const warnings: string[] = [];
   const { player, transport } = playerWithTransport(message => warnings.push(message));

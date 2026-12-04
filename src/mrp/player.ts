@@ -27,6 +27,8 @@ const PICTURE_SIZE = 600;
 const MAX_PICTURE = 4 * 1024 * 1024;
 /** How long the box has to send the playing item's picture or state. */
 const QUEUE_TIMEOUT_MS = 10_000;
+/** How many volume questions opening waits for: the first, and one for an output that changed. */
+const START_VOLUME_ROUNDS = 2;
 
 export class MrpPlayer extends EventEmitter implements Player {
   power: Power = 'unknown';
@@ -53,8 +55,10 @@ export class MrpPlayer extends EventEmitter implements Player {
     try {
       await this.session.start();
       await this.fetchPlaying();
-      // A box that takes a level says it only as it changes, so the first comes from asking.
-      while (this.asking) await this.asking.done;
+      // A box that takes a level says it only as it changes, so the first comes from asking. Its
+      // output may change once while that's open, as a pair's does; a box that keeps changing it
+      // opens without a level, which comes with a change once one is answered.
+      for (let round = 0; this.asking && round < START_VOLUME_ROUNDS; round++) await this.asking.done;
     } catch (error) {
       if (this.ended === 'sleep') throw new Sleeping('The box went to sleep while the player was opening', { cause: error });
       throw error;
