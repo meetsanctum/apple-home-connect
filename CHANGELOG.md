@@ -15,6 +15,9 @@
 - `check` sends a Companion command before the player opens, `--player-after`
   seconds later, and commands during the watch with `--then <command>@<s>`; its
   replay compares how the player closed too.
+- `scrub()` moves a recording's playback times to a fixed start and leaves out
+  `playbackStateTimestamp`, so a recording no longer says when it was made; a
+  recording's first MRP entry carries `startedAt`, its clock at offset zero.
 - Recordings of an Apple TV 4K (1st generation) waking and going to sleep, and
   of a HomePod mini and a HomePod mini (2nd generation) skipping, pausing and
   playing again, the latter replayed in time.

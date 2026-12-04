@@ -9,6 +9,9 @@
  *   newer one. Played again, it may first repeat the old one: it goes on from where it paused.
  * - Skipping while it plays can pass through a short Paused before the next item plays: a pause
  *   within a few seconds of a new item, while it was playing, is taken as playing until then.
+ *
+ * The HomePod's times are on its clock and when a report was heard is on this one: both keep
+ * network time, so the two are compared as one.
  */
 import type { Playing } from '../types.js';
 
