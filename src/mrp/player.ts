@@ -37,6 +37,7 @@ export class MrpPlayer extends EventEmitter implements Player {
   private readonly sound: VolumeState;
   /** The question for the box's level, while one is open. */
   private asking?: { done?: Promise<void> };
+  private volumeRounds = 0;
   private info = new NowPlayingInfo({ hasPlayback: false }, {});
   private ended: PlayerClose | null = null;
 
@@ -58,7 +59,7 @@ export class MrpPlayer extends EventEmitter implements Player {
       // A box that takes a level says it only as it changes, so the first comes from asking. Its
       // output may change once while that's open, as a pair's does; a box that keeps changing it
       // opens without a level, which comes with a change once one is answered.
-      for (let round = 0; this.asking && round < START_VOLUME_ROUNDS; round++) await this.asking.done;
+      while (this.asking && this.volumeRounds < START_VOLUME_ROUNDS) await this.asking.done;
     } catch (error) {
       if (this.ended === 'sleep') throw new Sleeping('The box went to sleep while the player was opening', { cause: error });
       throw error;
@@ -138,6 +139,7 @@ export class MrpPlayer extends EventEmitter implements Player {
       },
       () => { failed = true; },
     ).finally(() => {
+      this.volumeRounds++;
       this.asking = undefined;
       // Coalesce changes during the request into one query for the latest output, if needed.
       if (!this.sound.isCurrent(query)) this.askVolume();
