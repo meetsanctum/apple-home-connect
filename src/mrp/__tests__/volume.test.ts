@@ -71,6 +71,16 @@ describe('a box that takes a level', () => {
     expect(volume.settable).toBe('pair');
   });
 
+  it("keeps a stereo pair's output and level when it reports an oversized cluster ID", () => {
+    const volume = speaker();
+    volume.update(deviceInfo({ deviceUID: 'speaker', clusterID: 'pair' }));
+    volume.update(changed(0.7, 'pair'));
+
+    expect(volume.update(deviceInfo({ deviceUID: 'speaker', clusterID: 'x'.repeat(257) }))).toBe(false);
+    expect(volume.settable).toBe('pair');
+    expect(volume.level).toBe(70);
+  });
+
   it('follows a stereo pair announced after connecting', () => {
     const volume = speaker();
     volume.update(changed(0.4));

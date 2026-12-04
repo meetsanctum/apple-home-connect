@@ -223,6 +223,16 @@ export interface LanguageOption {
   identifier?: string;
 }
 
+export interface ModifyOutputContextRequestMessage {
+  type?: number;
+  addingDevices?: string[];
+  removingDevices?: string[];
+  settingDevices?: string[];
+  clusterAwareAddingDevices?: string[];
+  clusterAwareRemovingDevices?: string[];
+  clusterAwareSettingDevices?: string[];
+}
+
 export interface NowPlayingClient {
   processIdentifier?: number;
   bundleIdentifier?: string;
@@ -324,6 +334,7 @@ export interface ProtocolMessage {
   '.getVolumeControlCapabilitiesResultMessage'?: GetVolumeControlCapabilitiesResultMessage;
   '.getVolumeMessage'?: GetVolumeMessage;
   '.getVolumeResultMessage'?: GetVolumeResultMessage;
+  '.modifyOutputContextRequestMessage'?: ModifyOutputContextRequestMessage;
   '.playbackQueueRequestMessage'?: PlaybackQueueRequestMessage;
   '.removeClientMessage'?: RemoveClientMessage;
   '.removePlayerMessage'?: RemovePlayerMessage;

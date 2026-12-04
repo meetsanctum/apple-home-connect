@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.0
+
+- A player's `group` is the AirPlay session it plays in: an id every speaker in
+  it reports alike, whether an iPhone plays to it or a HomePod leads it, or null
+  where nothing plays to it over AirPlay and it leads no other. Each DeviceInfo
+  and DeviceInfoUpdate is read whole. A change to it is a `change`.
+- `leaveGroup()` asks a box to leave its AirPlay session while the others play
+  on, as the phone's speaker picker does. It sends a
+  ModifyOutputContextRequest naming the box's own output or its stereo pair's
+  cluster. It resolves when the box acknowledges the request. Watch `group` to
+  see whether it leaves. A HomePod in a playing session reported power off,
+  left about 9 s after the request, then reported power on. A HomePod in a
+  paused session acknowledged the request and stayed. It throws `Refused`
+  where the box plays in no session, doesn't say its own output, or turns it down.
+- `check` says whether a player is in an AirPlay session, and takes `leave` as a
+  command; a recording's expected result has `group` where the player had one.
+- Recordings of a HomePod (2nd generation) leaving a playing session and a
+  HomePod mini (2nd generation) asked to leave a paused one, and four HomePod
+  recordings' expected results with their `group`, one of them a HomePod mini
+  leading a HomePod.
+
 ## 0.3.0
 
 - A HomePod's `playing` is what it means. A new item has no length or position

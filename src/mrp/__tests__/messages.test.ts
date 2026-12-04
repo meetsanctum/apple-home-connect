@@ -55,6 +55,17 @@ describe('MRP messages', () => {
     ]));
   });
 
+  it('encodes a leave request with the expected wire fields', () => {
+    const message = MRPMessage.leaveOutputContext('speaker');
+    const { identifier } = MRPMessage.decode(message);
+    expect(message).toEqual(Buffer.concat([
+      Buffer.from('08301224', 'hex'), // Type 48, followed by a 36-byte identifier in field 2.
+      Buffer.from(identifier!, 'ascii'),
+      // Extension 52: context type 1 in field 1 and the output to remove in field 6.
+      Buffer.from('a2030b08013207737065616b6572', 'hex'),
+    ]));
+  });
+
   it('asks for the playing item, with its picture only when a size is given', () => {
     const plain = MRPMessage.decode(MRPMessage.playbackQueueRequest())['.playbackQueueRequestMessage'];
     expect(plain).toMatchObject({ location: 0, length: 1, includeMetadata: true, artworkWidth: 0, artworkHeight: 0 });

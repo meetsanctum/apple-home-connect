@@ -6,8 +6,9 @@ Pair with and control Apple TVs and HomePods from Node.js, on the local network:
 - **A Companion link**: whether the TV is on, whether it takes volume up and
   down, its media controls, and its wake, sleep and volume buttons.
 - **A player**, MRP over AirPlay: what plays, in which app, how far along, its
-  picture, its volume where the box knows one, and play, pause, stop, next,
-  previous, seek and volume.
+  picture, its volume where the box knows one, the AirPlay session it plays
+  in with others, and play, pause, stop, next, previous, seek, volume and
+  leaving that session.
 - **A HomePod's player**, which needs no code or keys.
 
 It needs Node.js 24 or later and has three dependencies. It finds no boxes
@@ -105,6 +106,41 @@ goes on from there until the HomePod says its new place. A pause within 3 s of
 a new item, while it was playing, as a skip can pass through, is playing until
 that while is over.
 
+## Playing together
+
+When an iPhone plays to speakers over AirPlay, each one's player says the
+session in `group`: an id every speaker in it reports alike, so players with the
+same `group` play one stream. A HomePod that leads a session with others has the
+session's id too. A session can hold one speaker; `group` is null where nothing
+plays to a box over AirPlay and it leads no other. Pause, play and skip reach
+the whole session, since the speakers pass them on to the phone.
+
+`leaveGroup()` asks this speaker to leave the session, as the phone's speaker
+picker does, while the others play on. It resolves when the box acknowledges
+the request. Watch `group` to see whether it leaves. A HomePod in
+a playing session reported power off, then `group` null about 9 s after the
+request, then power on. A HomePod in a paused session acknowledged the request,
+reported power off for about 8 s, and stayed in the group. `leaveGroup()` throws
+`Refused` where the box plays in no session, doesn't say its own output, or
+turns it down.
+
+```ts
+let group = kitchen.group;
+kitchen.on('change', () => {
+  if (kitchen.group === group) return;
+  group = kitchen.group;
+  console.log('Kitchen AirPlay group:', group);
+});
+if (group !== null && group === livingRoom.group) {
+  await kitchen.leaveGroup();
+}
+```
+
+This is checked on HomePods: `group` for an iPhone's session and a HomePod's,
+and `leaveGroup()` for a speaker in an iPhone's session. A HomePod leaving a
+session it leads, an Apple TV sending its sound to speakers and a stereo pair
+are not; for a pair, `leaveGroup()` names the pair, as its volume does.
+
 ## Errors
 
 Device and connection errors extend `AppleHomeError`. They include `WrongCode`,
@@ -154,8 +190,11 @@ watches for changes and closes, changing nothing on the box. A command such as
 `--command pause`, or `--command volume --level 30`, needs `--yes` too. A
 Companion command, such as `--command wake`, goes before the player opens,
 `--player-after 2` seconds later; each `--then pause@25` goes that many seconds
-into the watch. `--record` writes the session, scrubbed, with what the library
-made of it; recordings in `src/__tests__/recordings` are replayed by the tests.
+into the watch. `--watch 20 --then leave@5 --yes` asks a HomePod to leave its
+AirPlay session after 5 seconds and watches for changes for 20 seconds total.
+The player's changes say whether it left. `--record` writes the
+session, scrubbed, with what the library made of it; recordings in
+`src/__tests__/recordings` are replayed by the tests.
 
 ## Credits
 

@@ -964,6 +964,51 @@ export const MRP_SCHEMA: Record<string, unknown> = {
         }
       }
     },
+    "modifyOutputContextRequestMessage": {
+      "edition": "proto2",
+      "type": "ModifyOutputContextRequestMessage",
+      "id": 52,
+      "extend": "ProtocolMessage"
+    },
+    "ModifyOutputContextRequestMessage": {
+      "edition": "proto2",
+      "fields": {
+        "type": {
+          "type": "int32",
+          "id": 1
+        },
+        "addingDevices": {
+          "rule": "repeated",
+          "type": "string",
+          "id": 2
+        },
+        "removingDevices": {
+          "rule": "repeated",
+          "type": "string",
+          "id": 3
+        },
+        "settingDevices": {
+          "rule": "repeated",
+          "type": "string",
+          "id": 4
+        },
+        "clusterAwareAddingDevices": {
+          "rule": "repeated",
+          "type": "string",
+          "id": 5
+        },
+        "clusterAwareRemovingDevices": {
+          "rule": "repeated",
+          "type": "string",
+          "id": 6
+        },
+        "clusterAwareSettingDevices": {
+          "rule": "repeated",
+          "type": "string",
+          "id": 7
+        }
+      }
+    },
     "NowPlayingClient": {
       "edition": "proto2",
       "fields": {

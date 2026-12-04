@@ -146,6 +146,13 @@ export interface Player {
    * or where its sound goes somewhere it can't read, as an Apple TV's to a TV over HDMI.
    */
   readonly volume: number | null;
+  /**
+   * The AirPlay session it plays in: an id every box in that session reports alike, so boxes
+   * with the same `group` play one stream. A box an iPhone plays to has one, even alone; a
+   * HomePod leading others has its session's. Null where nothing plays to it over AirPlay and it
+   * leads no other box. Checked on HomePods; an Apple TV sending its sound to speakers is not.
+   */
+  readonly group: string | null;
   /** Something it says changed. */
   on(event: 'change', listener: () => void): this;
   /** Either side closed it, or the box ended it on going to sleep. Not emitted after `close()`. */
@@ -166,5 +173,16 @@ export interface Player {
    * bytes are its own.
    */
   picture(size?: number): Promise<Picture | null>;
+  /**
+   * Ask this output to leave its AirPlay session, as the sender's speaker picker does, while the
+   * others in `group` play on. The promise resolves when the box acknowledges the request. Watch `group` to see whether it leaves. A HomePod in a playing session reported
+   * power off, then `group` null about 9 s after the request, then power on. A HomePod in a paused
+   * session reported power off for about 8 s and stayed in the group.
+   * A box that doesn't answer in 5 s throws `Unreachable`, and may leave anyway.
+   * Pause, play and skip reach the whole session.
+   * @throws Refused where it plays in no AirPlay session, doesn't say its own output, or turns it
+   * down, Unreachable or Closed
+   */
+  leaveGroup(): Promise<void>;
   close(): void;
 }
