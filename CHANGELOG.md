@@ -9,7 +9,7 @@
   does, while the others play on: a ModifyOutputContextRequest naming the box's
   own output as cluster-aware. A HomePod leaves some seconds later; in a paused
   session it takes the request and stays. It throws `Refused` where the box
-  plays in no session or turns it down.
+  plays in no session, doesn't say its own output, or turns it down.
 - `check` says whether a player is in an AirPlay session, and takes `leave` as a
   command; a recording's expected result has `group` where the player had one.
 - A recording of a HomePod mini (2nd generation) asked to leave a paused

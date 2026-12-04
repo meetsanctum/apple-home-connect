@@ -129,7 +129,7 @@ export class MrpSession extends EventEmitter {
     if (this.closed) return;
     let message: ProtocolMessage;
     try {
-      message = MRPMessage.decode(data, 'in');
+      message = MRPMessage.decode(data);
     } catch (error) {
       // One message the schema can't read leaves the rest of the session readable.
       this.log.warn('Unreadable MRP message', { error: String(error) });
