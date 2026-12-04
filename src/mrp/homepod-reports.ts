@@ -18,8 +18,6 @@ export const TRACK_CHANGE_MS = 3000;
 type Times = Pick<Playing, 'position' | 'positionAt' | 'duration'>;
 
 const timesOf = ({ position, positionAt, duration }: Playing): Times => ({ position, positionAt, duration });
-const sameTimes = (a: Times, b: Times): boolean =>
-  a.position === b.position && a.positionAt === b.positionAt && a.duration === b.duration;
 
 /** The item, for telling one from the next whatever its times say. */
 function itemOf(playing: Playing): string {
@@ -29,34 +27,32 @@ function itemOf(playing: Playing): string {
   return JSON.stringify([app, playing.title, playing.artist, playing.series, playing.season, playing.episode]);
 }
 
-function withoutTimes(playing: Playing): Playing {
-  const { position: _position, positionAt: _positionAt, duration: _duration, ...rest } = playing;
-  return rest;
-}
-
 /** What one HomePod session reported, and what it means. */
 export class HomePodReports {
   private current: {
     item: string;
     /** When it became the item, in ms since 1970. */
     since: number;
-    /** Whether it was playing when it became the item, and since. */
+    /** Whether the item was selected during playback. */
+    mayBeSkip: boolean;
     playing: boolean;
+    pausedSince?: number;
     /** Its times as it last said them, and the first ones, where they were the last item's. */
-    times: Times | null;
-    borrowed: Times | null;
+    times: Times;
+    borrowed: { times: Times; position: boolean; duration: boolean } | null;
   } | null = null;
   /** Where the item last was while playing, as it said. */
-  private lastPlayed: { item: string; position: number; at: number } | null = null;
+  private lastPlayed: { position: number; at: number } | null = null;
   /** Where it paused, and the newest position it had said then. */
-  private paused: { item: string; at: number; position: number; sampleAt: number } | null = null;
+  private paused: { at: number; position: number; sampleAt: number } | null = null;
   private resumedAt: number | null = null;
 
   /**
    * What the HomePod means by `said`, heard at `now`. `recheckAt` is when to read it again, as a
-   * pause taken as the item changing becomes a pause.
+   * pause taken as the item changing becomes a pause. A partial update may carry a duration
+   * from an earlier report, so the caller says whether this message included it.
    */
-  read(said: Playing, now: number): { playing: Playing; recheckAt?: number } {
+  read(said: Playing, now: number, reportedDuration = said.duration !== undefined): { playing: Playing; recheckAt?: number } {
     const item = itemOf(said);
     const times = timesOf(said);
     let playing = said;
@@ -65,51 +61,74 @@ export class HomePodReports {
       this.current = {
         item,
         since: now,
+        mayBeSkip: this.current?.playing ?? false,
         playing: this.current?.playing ?? false,
         times,
-        borrowed: last?.duration !== undefined && times.duration === last.duration ? times : null,
+        borrowed: last?.duration !== undefined && times.duration === last.duration
+          ? { times, position: true, duration: true } : null,
       };
-    } else {
-      this.current.times = times;
+      this.lastPlayed = null;
+      this.paused = null;
+      this.resumedAt = null;
     }
     const current = this.current;
     if (current.borrowed) {
-      if (sameTimes(times, current.borrowed)) playing = withoutTimes(said);
-      else current.borrowed = null;
+      const borrowed = current.borrowed;
+      const newPosition = times.position !== borrowed.times.position || times.positionAt !== borrowed.times.positionAt;
+      if (newPosition) borrowed.position = false;
+      if (times.duration !== borrowed.times.duration || (reportedDuration && !borrowed.position)) borrowed.duration = false;
+      const visible = { ...said };
+      if (borrowed.position) {
+        delete visible.position;
+        delete visible.positionAt;
+      }
+      if (borrowed.duration) delete visible.duration;
+      playing = visible;
+      if (!borrowed.position && !borrowed.duration) current.borrowed = null;
     }
+    current.times = times;
     if (playing.state === 'playing') {
       current.playing = true;
-      const stale = this.paused?.item === item && (playing.positionAt === undefined || playing.positionAt < this.paused.at);
-      if (this.paused && stale) {
+      current.pausedSince = undefined;
+      const paused = this.paused;
+      if (paused && (playing.positionAt === undefined || playing.positionAt < paused.at || playing.positionAt <= paused.sampleAt)) {
         this.resumedAt ??= now;
-        return { playing: { ...playing, position: this.paused.position, positionAt: this.resumedAt } };
+        return { playing: { ...playing, position: paused.position, positionAt: this.resumedAt } };
       }
       this.paused = null;
       this.resumedAt = null;
       if (playing.position !== undefined && playing.positionAt !== undefined) {
-        this.lastPlayed = { item, position: playing.position, at: playing.positionAt };
+        this.lastPlayed = { position: playing.position, at: playing.positionAt };
       }
       return { playing };
     }
-    this.resumedAt = null;
     if (playing.state !== 'paused') {
       current.playing = false;
+      current.pausedSince = undefined;
       this.paused = null;
+      this.resumedAt = null;
       return { playing };
     }
     const changingUntil = current.since + TRACK_CHANGE_MS;
-    if (current.playing && now < changingUntil) return { playing: { ...playing, state: 'playing' }, recheckAt: changingUntil };
+    if (current.mayBeSkip && now < changingUntil) {
+      current.pausedSince ??= now;
+      return { playing: { ...playing, state: 'playing' }, recheckAt: changingUntil };
+    }
+    const pausedAt = current.pausedSince ?? now;
+    current.pausedSince = undefined;
     current.playing = false;
+    const resumedAt = this.resumedAt;
+    this.resumedAt = null;
     const lastPlayed = this.lastPlayed;
-    if (lastPlayed?.item !== item) return { playing };
-    const sampleAt = this.paused?.item === item ? this.paused.sampleAt : lastPlayed.at;
+    if (!lastPlayed) return { playing };
+    const sampleAt = this.paused?.sampleAt ?? lastPlayed.at;
     if (playing.position !== undefined && playing.positionAt !== undefined && playing.positionAt > sampleAt) {
-      this.paused = { item, at: playing.positionAt, position: playing.position, sampleAt: playing.positionAt };
-    } else if (this.paused?.item !== item) {
-      const position = lastPlayed.position + Math.max(0, now - lastPlayed.at) / 1000;
+      this.paused = { at: playing.positionAt, position: playing.position, sampleAt: playing.positionAt };
+    } else if (!this.paused || resumedAt !== null) {
+      const anchor = this.paused?.position ?? lastPlayed.position;
+      const position = anchor + Math.max(0, pausedAt - (resumedAt ?? lastPlayed.at)) / 1000;
       this.paused = {
-        item,
-        at: now,
+        at: pausedAt,
         sampleAt,
         position: playing.duration === undefined ? position : Math.min(position, playing.duration),
       };

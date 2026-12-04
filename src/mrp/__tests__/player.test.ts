@@ -1,8 +1,9 @@
 import { EventEmitter } from 'node:events';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { PlaybackState } from '../../now-playing-info.js';
 import type { PlayerState } from '../../types.js';
 import { MRPMessage, MessageType, MRP_ERROR_NO_NOW_PLAYING_CLIENT } from '../messages.js';
+import { TRACK_CHANGE_MS } from '../homepod-reports.js';
 import { MrpPlayer } from '../player.js';
 import { MrpSession, type MrpTransport } from '../session.js';
 import type { ProtocolMessage } from '../types.js';
@@ -21,10 +22,10 @@ class TestTransport extends EventEmitter implements MrpTransport {
   close(): void {}
 }
 
-function playerWithTransport(warn?: (message: string) => void) {
+function playerWithTransport(warn?: (message: string) => void, homePod = false) {
   const transport = new TestTransport();
   const session = new MrpSession(transport, { clientId: 'client', name: 'Test', logger: { warn } });
-  return { player: new MrpPlayer(session), transport };
+  return { player: new MrpPlayer(session, homePod), transport };
 }
 
 const playerPath = { client: { bundleIdentifier: 'com.example.player' }, player: { identifier: 'MediaRemote-DefaultPlayer' } };
@@ -41,6 +42,69 @@ const volumeReply = (request: ProtocolMessage, volume: number): ProtocolMessage 
 });
 const volumeQueries = (transport: TestTransport): ProtocolMessage[] => transport.requests.filter(each => each.type === MessageType.GetVolume);
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+
+function sendTrack(transport: TestTransport, title: string, duration: number, elapsedTime: number, elapsedTimeTimestamp: number): void {
+  transport.push({
+    type: MessageType.SetState,
+    '.setStateMessage': {
+      playerPath,
+      playbackState: PlaybackState.Playing,
+      playbackQueue: { contentItems: [{ identifier: title, metadata: { title, duration, elapsedTime, elapsedTimeTimestamp } }] },
+    },
+  });
+}
+
+it('withholds a borrowed HomePod duration until the new item reports one', () => {
+  const { player, transport } = playerWithTransport(undefined, true);
+  try {
+    sendTrack(transport, 'First', 180, 16, 1_000_000);
+    sendTrack(transport, 'Second', 180, 16, 1_000_001);
+    expect(player.playing.duration).toBeUndefined();
+    transport.push({
+      type: MessageType.UpdateContentItem,
+      '.updateContentItemMessage': {
+        playerPath,
+        contentItems: [{ identifier: 'Second', metadata: { elapsedTime: 0, elapsedTimeTimestamp: 1_000_002 } }],
+      },
+    });
+    expect(player.playing.position).toBe(0);
+    expect(player.playing.duration).toBeUndefined();
+    transport.push({
+      type: MessageType.UpdateContentItem,
+      '.updateContentItemMessage': {
+        playerPath,
+        contentItems: [{ identifier: 'Second', metadata: { duration: 180 } }],
+      },
+    });
+    expect(player.playing.duration).toBe(180);
+  } finally {
+    player.close();
+  }
+});
+
+it('publishes a deferred HomePod pause even when a change listener throws', () => {
+  const appleEpoch = Date.UTC(2001, 0, 1);
+  vi.useFakeTimers({ now: appleEpoch + 1_000_000 });
+  const warn = vi.fn();
+  const { player, transport } = playerWithTransport(warn, true);
+  try {
+    sendTrack(transport, 'First', 180, 16, 999);
+    sendTrack(transport, 'Second', 200, 0, 1000);
+    vi.advanceTimersByTime(1000);
+    transport.push({
+      type: MessageType.SetState,
+      '.setStateMessage': { playerPath, playbackState: PlaybackState.Paused },
+    });
+    expect(player.playing.state).toBe('playing');
+    player.on('change', () => { throw new Error('Do not propagate'); });
+    vi.advanceTimersByTime(TRACK_CHANGE_MS - 1000);
+    expect(player.playing).toMatchObject({ state: 'paused', position: 1 });
+    expect(warn).toHaveBeenCalledWith('An MRP listener threw', { error: 'Error: Do not propagate' });
+  } finally {
+    player.close();
+    vi.useRealTimers();
+  }
+});
 
 it('keeps one volume query pending and ignores its reply after control goes away', async () => {
   const { player, transport } = playerWithTransport();

@@ -35,6 +35,7 @@ export interface MrpSessionOptions {
   name: string;
   logger?: Logger;
   recorder?: Recorder;
+  now?: () => number;
 }
 
 interface Waiter {
@@ -56,6 +57,7 @@ export class MrpSession extends EventEmitter {
   private waiters: Waiter[] = [];
   private closed = false;
   private started?: number;
+  private recorded = false;
   private readonly log: Required<Logger>;
 
   constructor(private readonly transport: MrpTransport, private readonly options: MrpSessionOptions) {
@@ -133,12 +135,13 @@ export class MrpSession extends EventEmitter {
       this.log.warn('Unreadable MRP message', { error: String(error) });
       return;
     }
-    this.record('in', message);
+    const heardAt = this.options.now?.() ?? Date.now();
+    this.record('in', message, heardAt);
     // A box answers an error without a type, so an error with the identifier ends a typed wait.
     const waiter = this.waiters.find(each =>
       (each.identifier === undefined || each.identifier === message.identifier) &&
       (each.type === undefined || each.type === message.type || (each.identifier !== undefined && isError(message))));
-    if (waiter?.publishReply !== false) this.notify(() => this.emit('message', message));
+    if (waiter?.publishReply !== false) this.notify(() => this.emit('message', message, heardAt));
     if (!waiter) return;
     if (isError(message)) waiter.reject(new MrpRefused(message.errorCode!, message.errorDescription));
     else waiter.resolve(message);
@@ -153,12 +156,15 @@ export class MrpSession extends EventEmitter {
     }
   }
 
-  private record(direction: 'in' | 'out', message: ProtocolMessage): void {
+  private record(direction: 'in' | 'out', message: ProtocolMessage, now?: number): void {
     if (!this.options.recorder) return;
-    const now = Date.now();
+    now ??= this.options.now?.() ?? Date.now();
     this.started ??= now;
     try {
-      this.options.recorder({ channel: 'mrp', direction, at: now - this.started, message: toJson(message, MAX_RECORDING_ENTRY) });
+      const messageJson = toJson(message, MAX_RECORDING_ENTRY);
+      const origin = this.recorded ? {} : { startedAt: this.started };
+      this.options.recorder({ channel: 'mrp', direction, at: now - this.started, ...origin, message: messageJson });
+      this.recorded = true;
     } catch {
       // An oversized entry or a failing recorder leaves the session open.
     }

@@ -4,12 +4,12 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { HomePodReports, TRACK_CHANGE_MS } from '../mrp/homepod-reports.js';
 import { MrpPlayer } from '../mrp/player.js';
 import { MrpSession } from '../mrp/session.js';
-import { ReplayMrp, type RecordingFile } from '../replay.js';
-import { fromJson } from '../record.js';
+import { replay, ReplayClock, ReplayMrp, type RecordingFile } from '../replay.js';
+import { fromJson, mrpStart } from '../record.js';
 import type { Playing } from '../types.js';
 import type { ProtocolMessage } from '../mrp/types.js';
 
@@ -40,6 +40,17 @@ describe('a HomePod report', () => {
     expect(reports.read(song('Second', { duration: 180, position: 0, positionAt: now }), now).playing).not.toHaveProperty('position');
     expect(reports.read(song('Second', { duration: 180, position: 0, positionAt: now + 400 }), now + 500).playing)
       .toMatchObject({ duration: 180, position: 0, positionAt: now + 400 });
+  });
+
+  it('keeps a borrowed position hidden when only the duration changes', () => {
+    const reports = new HomePodReports();
+    const first = { duration: 180, position: 12, positionAt: now };
+    reports.read(song('First', first), now);
+    reports.read(song('Second', first), now + 1000);
+    const second = reports.read(song('Second', { ...first, duration: 100 }), now + 2000).playing;
+    expect(second.duration).toBe(100);
+    expect(second).not.toHaveProperty('position');
+    expect(second).not.toHaveProperty('positionAt');
   });
 
   it('keeps the times of a new item with a length of its own', () => {
@@ -87,6 +98,26 @@ describe('a HomePod report', () => {
       .toMatchObject({ state: 'playing', position: 30.2, positionAt: now + 10_100 });
   });
 
+  it('advances from an estimated resume when the same sample is still present at the next pause', () => {
+    const reports = new HomePodReports();
+    const sample = { duration: 200, position: 0, positionAt: now - 20_000 };
+    const playing = song('Go Easy', sample);
+    const paused = { ...playing, state: 'paused' } as const;
+    reports.read(playing, now - 20_000);
+    expect(reports.read(paused, now).playing.position).toBe(20);
+    expect(reports.read(playing, now + 10_000).playing).toMatchObject({ position: 20, positionAt: now + 10_000 });
+    expect(reports.read(paused, now + 12_000).playing).toMatchObject({ position: 22, positionAt: now + 12_000 });
+  });
+
+  it('starts at the paused seek position when resume repeats the seek timestamp', () => {
+    const reports = new HomePodReports();
+    reports.read(song('Go Easy', { duration: 200, position: 10, positionAt: now - 20_000 }), now - 20_000);
+    const seek = { duration: 200, position: 90, positionAt: now };
+    reports.read(song('Go Easy', { ...seek, state: 'paused' }), now);
+    expect(reports.read(song('Go Easy', seek), now + 15_000).playing)
+      .toMatchObject({ state: 'playing', position: 90, positionAt: now + 15_000 });
+  });
+
   it("goes on playing through a new item's short pause, and is paused once it lasts", () => {
     const reports = new HomePodReports();
     reports.read(song('Go Easy', { duration: 200, position: 10, positionAt: now - 5000 }), now - 1000);
@@ -100,6 +131,21 @@ describe('a HomePod report', () => {
     const reports = new HomePodReports();
     reports.read(song('Go Easy', { state: 'paused' }), now - 1000);
     expect(reports.read(song('Bad Dreams', { state: 'paused' }), now)).toEqual({ playing: expect.objectContaining({ state: 'paused' }) });
+    reports.read(song('Bad Dreams'), now + 1000);
+    expect(reports.read(song('Bad Dreams', { state: 'paused' }), now + 2000))
+      .toEqual({ playing: expect.objectContaining({ state: 'paused' }) });
+  });
+
+  it('freezes a deferred pause at the time of the first paused report', () => {
+    const reports = new HomePodReports();
+    reports.read(song('Go Easy'), now - 1000);
+    const playing = song('Bad Dreams', { duration: 100, position: 0, positionAt: now });
+    const paused = { ...playing, state: 'paused' } as const;
+    reports.read(playing, now);
+    reports.read(paused, now + 1000);
+    reports.read(paused, now + 2000);
+    expect(reports.read(paused, now + TRACK_CHANGE_MS).playing)
+      .toMatchObject({ state: 'paused', position: 1, positionAt: now + 1000 });
   });
 
   it('passes on a live stream, which has no place of its own, as it says it', () => {
@@ -112,30 +158,28 @@ describe('a HomePod report', () => {
 
 /** Two recordings of a HomePod playing an album, skipped at 5 s and 15 s, paused at 25 s and played at 35 s. */
 describe('HomePods skipping, pausing and playing again, in time', () => {
-  afterEach(() => { vi.useRealTimers(); });
-
-  const appleEpochMs = Date.UTC(2001, 0, 1);
+  const readRecording = (name: string): RecordingFile =>
+    JSON.parse(readFileSync(join(import.meta.dirname, 'recordings', name), 'utf8'));
 
   async function replayInTime(name: string) {
-    const file = JSON.parse(readFileSync(join(import.meta.dirname, 'recordings', name), 'utf8')) as RecordingFile;
-    // The recording's start on the HomePod's clock, from its report as it played again: that
-    // report's timestamp is the moment it came.
-    const last = [...file.entries].reverse().find(each => each.direction === 'in' && (fromJson(each.message) as ProtocolMessage)['.updateContentItemMessage'])!;
-    const item = (fromJson(last.message) as ProtocolMessage)['.updateContentItemMessage']!.contentItems![0]!.metadata!;
-    const start = Math.round(appleEpochMs + item.elapsedTimeTimestamp! * 1000 - last.at);
-    vi.useFakeTimers({ now: start, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    const transport = new ReplayMrp(file.entries);
-    const player = new MrpPlayer(new MrpSession(transport, { clientId: 'client', name: 'Replay' }), true);
+    const file = readRecording(name);
+    const start = mrpStart(file.entries)!;
+    const clock = new ReplayClock(start);
+    const transport = new ReplayMrp(file.entries, clock);
+    const session = new MrpSession(transport, { clientId: 'client', name: 'Replay', now: () => clock.now() });
+    const player = new MrpPlayer(session, true, clock);
     await player.start();
-    const seen: { at: number; playing: Playing }[] = [{ at: Date.now() - start, playing: player.playing }];
-    player.on('change', () => seen.push({ at: Date.now() - start, playing: player.playing }));
-    await transport.finish(async at => { await vi.advanceTimersByTimeAsync(Math.max(0, start + at - Date.now())); });
-    await vi.advanceTimersByTimeAsync(TRACK_CHANGE_MS);
+    const seen: { at: number; playing: Playing }[] = [{ at: clock.now() - start, playing: player.playing }];
+    player.on('change', () => seen.push({ at: clock.now() - start, playing: player.playing }));
+    await transport.finish();
     player.close();
     return seen;
   }
 
-  it.each(['audioaccessory5-1-skips.json', 'audioaccessory11-1-skips.json'])('%s', async name => {
+  it.each([
+    { name: 'audioaccessory5-1-skips.json', durations: [161.241, 100.361, 94.081] },
+    { name: 'audioaccessory11-1-skips.json', durations: [224.901, 153.441, 66.881] },
+  ])('$name', async ({ name, durations }) => {
     const seen = await replayInTime(name);
     const titles = [...new Set(seen.map(each => each.playing.title))];
     expect(titles).toHaveLength(3);
@@ -145,8 +189,7 @@ describe('HomePods skipping, pausing and playing again, in time', () => {
       if (playing.duration === undefined) continue;
       lengths.set(playing.title, (lengths.get(playing.title) ?? new Set()).add(playing.duration));
     }
-    expect([...lengths.values()].every(each => each.size === 1)).toBe(true);
-    expect(new Set([...lengths.values()].map(each => [...each][0])).size).toBe(lengths.size);
+    expect(titles.map(title => [...(lengths.get(title) ?? [])])).toEqual(durations.map(duration => [duration]));
     // Paused about 9 s into the third item, as it later said, not at its start.
     const paused = seen.find(each => each.playing.state === 'paused')!;
     expect(paused.at).toBeGreaterThan(25_000);
@@ -157,5 +200,27 @@ describe('HomePods skipping, pausing and playing again, in time', () => {
     const after = seen.filter(each => each.at > paused.at);
     expect(after.at(-1)!.playing).toMatchObject({ state: 'playing', title: titles[2] });
     for (const { playing } of after) expect(playing.position).toBeGreaterThan(7);
+  });
+
+  it('replays the HomePod mini at its pause when the recording ends before resume', async () => {
+    const { box, entries } = readRecording('audioaccessory5-1-skips.json');
+    const pause = entries.findIndex(entry => entry.at > 25_000 && entry.direction === 'in' &&
+      (fromJson(entry.message) as ProtocolMessage)['.setStateMessage']?.playbackState === 2);
+    expect(pause).toBeGreaterThan(0);
+    const result = await replay(entries.slice(0, pause + 1), { name: 'Box', model: box.model });
+    expect(result.player?.playing.state).toBe('paused');
+    expect(result.player?.playing.position).toBeCloseTo(9.82, 1);
+  });
+
+  it('runs a pending pause recheck at the final snapshot even without another message', async () => {
+    const { box, entries } = readRecording('audioaccessory5-1-skips.json');
+    const pause = entries.find(entry => entry.at > 25_000 && entry.direction === 'in' &&
+      (fromJson(entry.message) as ProtocolMessage)['.setStateMessage']?.playbackState === 2)!;
+    const pauseAt = 19_000;
+    const pausedEntries = [...entries.filter(entry => entry.at < pauseAt), { ...pause, at: pauseAt }];
+    const boxInfo = { name: 'Box', model: box.model };
+    expect((await replay(pausedEntries, boxInfo)).player?.playing.state).toBe('playing');
+    const later = await replay(pausedEntries, boxInfo, 20_000);
+    expect(later.player?.playing).toMatchObject({ state: 'paused', positionAt: mrpStart(entries)! + pauseAt });
   });
 });

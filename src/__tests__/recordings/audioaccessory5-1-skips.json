@@ -28,7 +28,8 @@
           "supportsExtendedMotion": true,
           "sharedQueueVersion": 2
         }
-      }
+      },
+      "startedAt": 1577836800000
     },
     {
       "channel": "mrp",
@@ -405,7 +406,7 @@
                   "nowPlayingInfoData": {
                     "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                   },
-                  "elapsedTimeTimestamp": 818095370.622416,
+                  "elapsedTimeTimestamp": 599529586.1794161,
                   "artworkIdentifier": "artworkIdentifier-37"
                 }
               }
@@ -427,8 +428,7 @@
               "identifier": "MediaRemote-DefaultPlayer",
               "displayName": "displayName-39"
             }
-          },
-          "playbackStateTimestamp": 818095369.869602
+          }
         },
         "uniqueIdentifier": "uniqueIdentifier-40"
       }
@@ -489,7 +489,7 @@
                   "nowPlayingInfoData": {
                     "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                   },
-                  "elapsedTimeTimestamp": 818095370.622416,
+                  "elapsedTimeTimestamp": 599529586.1794161,
                   "artworkIdentifier": "artworkIdentifier-37"
                 }
               }
@@ -620,7 +620,7 @@
                   "nowPlayingInfoData": {
                     "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                   },
-                  "elapsedTimeTimestamp": 818095391.142312
+                  "elapsedTimeTimestamp": 599529606.6993121
                 }
               }
             ]
@@ -640,8 +640,7 @@
               "identifier": "MediaRemote-DefaultPlayer",
               "displayName": "displayName-39"
             }
-          },
-          "playbackStateTimestamp": 818095391.209328
+          }
         },
         "uniqueIdentifier": "uniqueIdentifier-55"
       }
@@ -670,7 +669,7 @@
                 "nowPlayingInfoData": {
                   "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                 },
-                "elapsedTimeTimestamp": 818095391.660406,
+                "elapsedTimeTimestamp": 599529607.217406,
                 "artworkIdentifier": "artworkIdentifier-56"
               }
             }
@@ -752,7 +751,7 @@
                   "nowPlayingInfoData": {
                     "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                   },
-                  "elapsedTimeTimestamp": 818095401.065887
+                  "elapsedTimeTimestamp": 599529616.622887
                 }
               }
             ]
@@ -772,8 +771,7 @@
               "identifier": "MediaRemote-DefaultPlayer",
               "displayName": "displayName-39"
             }
-          },
-          "playbackStateTimestamp": 818095401.345789
+          }
         },
         "uniqueIdentifier": "uniqueIdentifier-64"
       }
@@ -802,7 +800,7 @@
                 "nowPlayingInfoData": {
                   "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                 },
-                "elapsedTimeTimestamp": 818095401.579207,
+                "elapsedTimeTimestamp": 599529617.136207,
                 "artworkIdentifier": "artworkIdentifier-65"
               }
             }
@@ -882,8 +880,7 @@
               "identifier": "MediaRemote-DefaultPlayer",
               "displayName": "displayName-39"
             }
-          },
-          "playbackStateTimestamp": 818095411.156814
+          }
         },
         "uniqueIdentifier": "uniqueIdentifier-70"
       }
@@ -936,8 +933,7 @@
               "identifier": "MediaRemote-DefaultPlayer",
               "displayName": "displayName-39"
             }
-          },
-          "playbackStateTimestamp": 818095420.955691
+          }
         },
         "uniqueIdentifier": "uniqueIdentifier-73"
       }
@@ -966,7 +962,7 @@
                 "nowPlayingInfoData": {
                   "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                 },
-                "elapsedTimeTimestamp": 818095421.200779,
+                "elapsedTimeTimestamp": 599529636.757779,
                 "artworkIdentifier": "artworkIdentifier-65"
               }
             }
@@ -1016,7 +1012,7 @@
         "contentId": "identifier-61",
         "duration": 94.081,
         "position": 8.957077411,
-        "positionAt": 1796402621200.7788,
+        "positionAt": 1577836836757.779,
         "live": false,
         "artwork": true,
         "artworkId": "artworkIdentifier-65"

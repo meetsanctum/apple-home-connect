@@ -28,7 +28,8 @@
           "supportsExtendedMotion": true,
           "sharedQueueVersion": 2
         }
-      }
+      },
+      "startedAt": 1577836800000
     },
     {
       "channel": "mrp",
@@ -347,8 +348,7 @@
               "identifier": "MediaRemote-DefaultPlayer",
               "displayName": "displayName-33"
             }
-          },
-          "playbackStateTimestamp": 818095197.53279
+          }
         },
         "uniqueIdentifier": "uniqueIdentifier-34"
       }
@@ -459,7 +459,7 @@
                   "nowPlayingInfoData": {
                     "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                   },
-                  "elapsedTimeTimestamp": 818095165.01737,
+                  "elapsedTimeTimestamp": 599529568.40837,
                   "artworkIdentifier": "artworkIdentifier-44"
                 }
               }
@@ -481,8 +481,7 @@
               "identifier": "MediaRemote-DefaultPlayer",
               "displayName": "displayName-33"
             }
-          },
-          "playbackStateTimestamp": 818095174.76132
+          }
         },
         "uniqueIdentifier": "uniqueIdentifier-45"
       }
@@ -542,7 +541,7 @@
                   "nowPlayingInfoData": {
                     "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                   },
-                  "elapsedTimeTimestamp": 818095165.01737,
+                  "elapsedTimeTimestamp": 599529568.40837,
                   "artworkIdentifier": "artworkIdentifier-44"
                 }
               }
@@ -673,7 +672,7 @@
                   "nowPlayingInfoData": {
                     "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                   },
-                  "elapsedTimeTimestamp": 818095203.229143
+                  "elapsedTimeTimestamp": 599529606.620143
                 }
               }
             ]
@@ -721,7 +720,7 @@
                 "nowPlayingInfoData": {
                   "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                 },
-                "elapsedTimeTimestamp": 818095204.292037,
+                "elapsedTimeTimestamp": 599529607.683037,
                 "artworkIdentifier": "artworkIdentifier-62"
               }
             }
@@ -803,7 +802,7 @@
                   "nowPlayingInfoData": {
                     "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                   },
-                  "elapsedTimeTimestamp": 818095213.356534
+                  "elapsedTimeTimestamp": 599529616.747534
                 }
               }
             ]
@@ -851,7 +850,7 @@
                 "nowPlayingInfoData": {
                   "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                 },
-                "elapsedTimeTimestamp": 818095213.871243,
+                "elapsedTimeTimestamp": 599529617.262243,
                 "artworkIdentifier": "artworkIdentifier-72"
               }
             }
@@ -931,8 +930,7 @@
               "identifier": "MediaRemote-DefaultPlayer",
               "displayName": "displayName-33"
             }
-          },
-          "playbackStateTimestamp": 818095223.611572
+          }
         },
         "uniqueIdentifier": "uniqueIdentifier-77"
       }
@@ -987,7 +985,7 @@
                 "nowPlayingInfoData": {
                   "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                 },
-                "elapsedTimeTimestamp": 818095223.211434,
+                "elapsedTimeTimestamp": 599529626.602434,
                 "artworkIdentifier": "artworkIdentifier-72"
               }
             }
@@ -1041,8 +1039,7 @@
               "identifier": "MediaRemote-DefaultPlayer",
               "displayName": "displayName-33"
             }
-          },
-          "playbackStateTimestamp": 818095233.777526
+          }
         },
         "uniqueIdentifier": "uniqueIdentifier-82"
       }
@@ -1071,7 +1068,7 @@
                 "nowPlayingInfoData": {
                   "$bytes": "YnBsaXN0MDDUAQIDBAUGBwpZJGFyY2hpdmVyWCR2ZXJzaW9uVCR0b3BYJG9iamVjdHNfEQAPTlNLZXllZEFyY2hpdmVyEwAAAAAAAYag0QgJVHJvb3SAAaILDFUkbnVsbNAAAAAIAAAAEQAAABsAAAAkAAAAKQAAADIAAABFAAAATgAAAFEAAABWAAAAWAAAAFsAAABhAAAAAAAABAEAAAAAAAAADQAAAAAAAAAAAAAAAAAAAGI="
                 },
-                "elapsedTimeTimestamp": 818095232.828194,
+                "elapsedTimeTimestamp": 599529636.219194,
                 "artworkIdentifier": "artworkIdentifier-72"
               }
             }
@@ -1121,7 +1118,7 @@
         "contentId": "identifier-67",
         "duration": 66.881,
         "position": 8.581978405,
-        "positionAt": 1796402432828.1938,
+        "positionAt": 1577836836219.194,
         "live": false,
         "artwork": true,
         "artworkId": "artworkIdentifier-72"

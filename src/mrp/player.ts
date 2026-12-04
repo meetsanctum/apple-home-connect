@@ -31,6 +31,20 @@ const QUEUE_TIMEOUT_MS = 10_000;
 /** How many volume questions opening waits for: the first, and one for an output that changed. */
 const START_VOLUME_ROUNDS = 2;
 
+export interface PlayerClock {
+  now(): number;
+  at(time: number, listener: () => void): () => void;
+}
+
+const systemClock: PlayerClock = {
+  now: () => Date.now(),
+  at(time, listener) {
+    const timer = setTimeout(listener, Math.max(0, time - Date.now()));
+    timer.unref?.();
+    return () => clearTimeout(timer);
+  },
+};
+
 export class MrpPlayer extends EventEmitter implements Player {
   power: Power = 'unknown';
   playing: Playing = { ...nothingPlaying };
@@ -44,14 +58,14 @@ export class MrpPlayer extends EventEmitter implements Player {
   /** What a HomePod's reports mean; null for an Apple TV, whose reports say it as it is. */
   private readonly reports: HomePodReports | null;
   /** When to read a HomePod's report again. */
-  private recheck?: NodeJS.Timeout;
+  private cancelRecheck?: () => void;
   private ended: PlayerClose | null = null;
 
-  constructor(private readonly session: MrpSession, homePod = false) {
+  constructor(private readonly session: MrpSession, homePod = false, private readonly clock = systemClock) {
     super();
     this.sound = new VolumeState(homePod);
     this.reports = homePod ? new HomePodReports() : null;
-    session.on('message', (message: ProtocolMessage) => this.onMessage(message));
+    session.on('message', (message: ProtocolMessage, heardAt: number) => this.onMessage(message, heardAt));
     session.on('close', () => this.end('closed'));
   }
 
@@ -98,7 +112,7 @@ export class MrpPlayer extends EventEmitter implements Player {
     }
   }
 
-  private onMessage(message: ProtocolMessage): void {
+  private onMessage(message: ProtocolMessage, heardAt: number): void {
     if (this.ended) return;
     const type = message.type;
     if (type === MessageType.SetConnectionState && message['.setConnectionStateMessage']?.state === ConnectionState.Disconnected) {
@@ -116,9 +130,10 @@ export class MrpPlayer extends EventEmitter implements Player {
     }
     const field = type === undefined ? undefined : PLAYER_STATE_FIELDS[type as keyof typeof PLAYER_STATE_FIELDS];
     const payload = field ? message[field] : undefined;
-    if (payload && this.model.update(type!, payload as Record<string, unknown>)) {
+    const reported: { duration?: boolean } = {};
+    if (payload && this.model.update(type!, payload as Record<string, unknown>, reported)) {
       this.info = this.model.snapshot();
-      this.read();
+      this.read(heardAt, reported.duration ?? false);
       changed = true;
     }
     if (this.sound.update(message)) changed = true;
@@ -127,25 +142,24 @@ export class MrpPlayer extends EventEmitter implements Player {
   }
 
   /** What plays, from the latest report: a HomePod's as it means it. */
-  private read(): void {
+  private read(now = this.clock.now(), reportedDuration = false): void {
     const said = playingOf(this.info);
     if (!this.reports) {
       this.playing = said;
       return;
     }
-    if (this.recheck) clearTimeout(this.recheck);
-    this.recheck = undefined;
-    const { playing, recheckAt } = this.reports.read(said, Date.now());
+    this.cancelRecheck?.();
+    this.cancelRecheck = undefined;
+    const { playing, recheckAt } = this.reports.read(said, now, reportedDuration);
     this.playing = playing;
     if (recheckAt === undefined) return;
-    this.recheck = setTimeout(() => {
-      this.recheck = undefined;
+    this.cancelRecheck = this.clock.at(recheckAt, () => {
+      this.cancelRecheck = undefined;
       if (this.ended) return;
       const was = this.playing;
       this.read();
-      if (JSON.stringify(this.playing) !== JSON.stringify(was)) this.emit('change');
-    }, Math.max(0, recheckAt - Date.now()));
-    this.recheck.unref?.();
+      if (JSON.stringify(this.playing) !== JSON.stringify(was)) this.session.notify(() => this.emit('change'));
+    });
   }
 
   /** Whether it has closed, on either side. */
@@ -231,7 +245,7 @@ export class MrpPlayer extends EventEmitter implements Player {
   private end(reason: PlayerClose): void {
     if (this.ended) return;
     this.ended = reason;
-    if (this.recheck) clearTimeout(this.recheck);
+    this.cancelRecheck?.();
     this.session.close();
     this.emit('close', reason);
   }
@@ -239,7 +253,7 @@ export class MrpPlayer extends EventEmitter implements Player {
   close(): void {
     if (this.ended) return;
     this.ended = 'closed';
-    if (this.recheck) clearTimeout(this.recheck);
+    this.cancelRecheck?.();
     this.session.close();
   }
 }

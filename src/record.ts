@@ -17,6 +17,8 @@ export interface Recorded {
   direction: 'in' | 'out';
   /** Milliseconds since the connection's first message. */
   at: number;
+  /** The MRP clock at offset zero, in milliseconds since 1970, on the first entry when known. */
+  startedAt?: number;
   /** The message, as `toJson` writes it. */
   message: Json;
 }
@@ -112,13 +114,47 @@ const keptStrings = new Set([
 /** Values kept wherever they appear: protocol constants that a box sends in place of an id. */
 const keptValues = new Set([DEFAULT_PLAYER]);
 
+const appleEpochMs = Date.UTC(2001, 0, 1);
+const scrubbedStart = Date.UTC(2020, 0, 1);
+
+function isPlaybackTime(key: string, parent: string): boolean {
+  return key === 'elapsedTimeTimestamp' || (key === 'timestamp' && parent === 'nowPlayingInfo');
+}
+
+/** Older recordings only have offsets. Estimate their start from the least delayed position sample. */
+export function mrpStart(entries: readonly Recorded[]): number | undefined {
+  const recorded = entries.find(entry => entry.channel === 'mrp' && Number.isFinite(entry.startedAt))?.startedAt;
+  if (recorded !== undefined) return recorded;
+  let latest = -Infinity;
+  const visit = (value: Json, parent: string, at: number): void => {
+    if (value === null || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      for (const each of value) visit(each, parent, at);
+      return;
+    }
+    for (const [key, each] of Object.entries(value)) {
+      if (isPlaybackTime(key, parent) && typeof each === 'number' && each > 0 && Number.isFinite(each)) {
+        latest = Math.max(latest, appleEpochMs + each * 1000 - at);
+      } else {
+        visit(each, key, at);
+      }
+    }
+  };
+  for (const entry of entries) {
+    if (entry.channel === 'mrp' && entry.direction === 'in') visit(entry.message, '', entry.at);
+  }
+  return Number.isFinite(latest) ? Math.round(latest) : undefined;
+}
+
 /**
- * A recording with every name, id, title and key replaced. Each distinct string becomes the
- * same placeholder wherever it appears, so what was equal stays equal; bytes keep their length
- * but not their contents, except a picture's first bytes, which say its type, and an item's
- * packed info, which keeps its season and episode.
+ * A recording with every name, id, title and key replaced and playback times shifted.
+ * Each distinct string becomes the same placeholder wherever it appears, so what was equal
+ * stays equal. Bytes keep their length and only the contents needed to replay pictures and
+ * packed season and episode information.
  */
 export function scrub(entries: readonly Recorded[]): Recorded[] {
+  const start = mrpStart(entries);
+  const shift = start === undefined ? 0 : scrubbedStart - start;
   const placeholders = new Map<string, string>();
   const placeholder = (key: string, text: string): string => {
     if (text === '') return text;
@@ -150,10 +186,11 @@ export function scrub(entries: readonly Recorded[]): Recorded[] {
   };
   // A Companion message's `_i` names the request; deeper down, `_i` is a client's id.
   const kept = (key: string, depth: number) => key === '_i' ? depth === 1 : keptStrings.has(key);
-  const visit = (key: string, value: Json, depth: number): Json => {
+  const visit = (key: string, value: Json, depth: number, mrp: boolean, parent = ''): Json => {
+    if (mrp && isPlaybackTime(key, parent) && typeof value === 'number' && value > 0) return value + shift / 1000;
     if (typeof value === 'string') return kept(key, depth) || keptValues.has(value) ? value : placeholder(key, value);
     if (value === null || typeof value !== 'object') return value;
-    if (Array.isArray(value)) return value.map(each => visit(key, each, depth + 1));
+    if (Array.isArray(value)) return value.map(each => visit(key, each, depth + 1, mrp, parent));
     if ('$bytes' in value && typeof value.$bytes === 'string') return bytes(key, value.$bytes);
     // A 64-bit OPACK integer can be an id, like a 64-bit protobuf number.
     if ('$bigint' in value && typeof value.$bigint === 'string') return { $bigint: placeholder(key, value.$bigint) };
@@ -161,15 +198,22 @@ export function scrub(entries: readonly Recorded[]): Recorded[] {
       return {
         $map: (value.$map as Json[][]).map(([name, each]) => {
           const label = typeof name === 'string' ? name : key;
-          return [name!, visit(label, each!, depth + 1)];
+          return [name!, visit(label, each!, depth + 1, mrp, key)];
         }),
       };
     }
     const out: { [key: string]: Json } = {};
     for (const [name, each] of Object.entries(value)) {
-      out[name] = name.startsWith('$') ? each : visit(name, each, depth + 1);
+      if (mrp && name === 'playbackStateTimestamp') continue;
+      out[name] = name.startsWith('$') ? each : visit(name, each, depth + 1, mrp, key);
     }
     return out;
   };
-  return entries.map(entry => ({ ...entry, message: visit('', entry.message, 0) }));
+  let hasOrigin = false;
+  return entries.map(({ startedAt: _startedAt, ...entry }) => {
+    const mrp = entry.channel === 'mrp';
+    const origin = mrp && !hasOrigin && start !== undefined ? { startedAt: scrubbedStart } : {};
+    hasOrigin ||= mrp;
+    return { ...entry, ...origin, message: visit('', entry.message, 0, mrp) };
+  });
 }

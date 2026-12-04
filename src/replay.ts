@@ -8,9 +8,9 @@ import { EventEmitter } from 'node:events';
 import { setImmediate } from 'node:timers/promises';
 import { CompanionLink } from './companion/link.js';
 import { MrpSession, type MrpTransport } from './mrp/session.js';
-import { MrpPlayer } from './mrp/player.js';
+import { MrpPlayer, type PlayerClock } from './mrp/player.js';
 import { MRPMessage, MessageType } from './mrp/messages.js';
-import { fromJson, type Recorded } from './record.js';
+import { fromJson, mrpStart, type Recorded } from './record.js';
 import { Closed, Refused, Unreachable } from './errors.js';
 import { kindOf } from './models.js';
 import type { CompanionChannel, CompanionEvent } from './companion/connection.js';
@@ -23,6 +23,8 @@ export interface RecordingFile {
   /** The box: its model and software version, as it announces them. */
   box: { model: string; version: string };
   entries: Recorded[];
+  /** When the final snapshot was taken, in ms from the first MRP message. */
+  snapshotAt?: number;
   /** What the library made of it, to compare a replay against. */
   expected?: ReplayResult;
 }
@@ -30,6 +32,49 @@ export interface RecordingFile {
 export interface ReplayResult {
   link?: { power: Power; volume: VolumeSteps; controls: number | null };
   player?: { power: Power; playing: Playing; volume?: number | null; closed: string | null };
+}
+
+/** Compare the values the scrub preserves, at millisecond precision for playback timing. */
+export function recordingShape(value: ReplayResult, shift = 0): ReplayResult {
+  const words = new Set(['power', 'volume', 'state', 'kind', 'id', 'closed']);
+  return JSON.parse(JSON.stringify(value, (key, each) => {
+    if (typeof each === 'string' && each !== '' && !words.has(key)) return 'text';
+    if (key === 'positionAt' && typeof each === 'number') return Math.round(each + shift);
+    if (key === 'position' && typeof each === 'number') return Math.round(each * 1000) / 1000;
+    return each;
+  }));
+}
+
+/** Recorded time and the player's pending pause recheck. */
+export class ReplayClock implements PlayerClock {
+  private time: number;
+  private pending?: { time: number; listener: () => void };
+
+  constructor(readonly start: number) {
+    this.time = start;
+  }
+
+  now(): number {
+    return this.time;
+  }
+
+  at(time: number, listener: () => void): () => void {
+    const pending = { time, listener };
+    this.pending = pending;
+    return () => { if (this.pending === pending) this.pending = undefined; };
+  }
+
+  advance(offset: number): void {
+    const time = this.start + offset;
+    if (!Number.isFinite(time) || time < this.time) return;
+    if (this.pending && this.pending.time <= time) {
+      const { time: due, listener } = this.pending;
+      this.pending = undefined;
+      this.time = Math.max(this.time, due);
+      listener();
+    }
+    this.time = time;
+  }
 }
 
 /** The recorded messages of one channel, split where the library spoke. */
@@ -144,7 +189,7 @@ export class ReplayMrp extends EventEmitter implements MrpTransport {
   private finishing = false;
   private closed = false;
 
-  constructor(entries: Recorded[]) {
+  constructor(entries: Recorded[], private readonly clock?: ReplayClock) {
     super();
     this.turns = turns(entries, 'mrp');
     for (const turn of this.turns) {
@@ -166,8 +211,10 @@ export class ReplayMrp extends EventEmitter implements MrpTransport {
       // During finish, only the delivery loop advances through recorded messages.
       if (!this.finishing) {
         this.next = at + 1;
-        const answers = this.turns[at]!.answers as ProtocolMessage[];
-        queueMicrotask(() => { for (const answer of answers) this.deliver(answer); });
+        const { answers, times } = this.turns[at]!;
+        queueMicrotask(() => {
+          for (const [index, answer] of (answers as ProtocolMessage[]).entries()) this.deliver(answer, times[index]!);
+        });
       }
       return;
     }
@@ -185,25 +232,22 @@ export class ReplayMrp extends EventEmitter implements MrpTransport {
     }
   }
 
-  private deliver(answer: ProtocolMessage): void {
+  private deliver(answer: ProtocolMessage, at: number): void {
     if (this.closed) return;
+    this.clock?.advance(at);
     const identifier = answer.identifier === undefined ? undefined : this.identifiers.get(answer.identifier);
     this.emit('message', MRPMessage.encode(identifier === undefined ? answer : { ...answer, identifier }));
   }
 
-  /**
-   * Everything the box sent after the library's last request; with `wait`, each message once
-   * `wait` resolves for the time it came, in ms from the recording's start.
-   */
-  async finish(wait?: (at: number) => Promise<void>): Promise<void> {
+  /** Everything the box sent after the library's last request. */
+  async finish(): Promise<void> {
     this.finishing = true;
     while (!this.closed && this.next < this.turns.length) {
       const { answers, times } = this.turns[this.next++]!;
       for (const [index, answer] of (answers as ProtocolMessage[]).entries()) {
         // Live artwork requests consume their own replies without applying them as state.
         if (answer.identifier && this.artworkRequests.has(answer.identifier)) continue;
-        if (wait) await wait(times[index]!);
-        this.deliver(answer);
+        this.deliver(answer, times[index]!);
       }
       // Let the player handle replies and send any follow-up before delivering the next turn.
       await setImmediate();
@@ -218,7 +262,7 @@ export class ReplayMrp extends EventEmitter implements MrpTransport {
 const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
 
 /** What the library's link and player make of a recording. */
-export async function replay(entries: Recorded[], info = { name: 'Box', model: 'AppleTV14,1' }): Promise<ReplayResult> {
+export async function replay(entries: Recorded[], info = { name: 'Box', model: 'AppleTV14,1' }, snapshotAt?: number): Promise<ReplayResult> {
   const result: ReplayResult = {};
   if (entries.some(entry => entry.channel === 'companion')) {
     const channel = new ReplayCompanion(entries);
@@ -230,15 +274,19 @@ export async function replay(entries: Recorded[], info = { name: 'Box', model: '
     result.link = { power: link.power, volume: link.volume, controls: link.controls };
     link.close();
   }
-  if (entries.some(entry => entry.channel === 'mrp')) {
-    const transport = new ReplayMrp(entries);
-    const session = new MrpSession(transport, { clientId: 'client', name: 'Replay' });
-    const player = new MrpPlayer(session, kindOf(info.model) === 'homepod');
+  const lastMrp = entries.findLast(entry => entry.channel === 'mrp');
+  if (lastMrp) {
+    const homePod = kindOf(info.model) === 'homepod';
+    const clock = homePod ? new ReplayClock(mrpStart(entries) ?? 0) : undefined;
+    const transport = new ReplayMrp(entries, clock);
+    const session = new MrpSession(transport, { clientId: 'client', name: 'Replay', now: clock && (() => clock.now()) });
+    const player = new MrpPlayer(session, homePod, clock);
     let closed: string | null = null;
     player.on('close', reason => { closed = reason; });
     await player.start().catch(error => { closed ??= error instanceof Error ? error.name : String(error); });
     await settle();
     await transport.finish();
+    clock?.advance(snapshotAt ?? lastMrp.at);
     result.player = { power: player.power, playing: player.playing, volume: player.volume, closed };
     player.close();
   }
