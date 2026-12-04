@@ -60,8 +60,14 @@ const CLIENT_FIELDS = ['bundleIdentifier', 'displayName'] as const;
 /** Items with packed now-playing info kept across all players: at most 512 KiB. */
 const MAX_PACKED_ITEMS = 8;
 
-const DIRECT_FIELDS = ['title', 'artist', 'album', 'duration', 'elapsedTime', 'playbackRate', 'repeatMode', 'shuffleMode', 'timestamp', 'uniqueIdentifier'] as const;
-const SNAPSHOT_FIELDS = ['title', 'duration', 'elapsedTime', 'playbackRate', 'genre', 'contentIdentifier',
+/**
+ * Fields both an item's metadata and direct now-playing info carry; a later update of either
+ * replaces the other's. `isAlwaysLive` marks a live stream, such as a radio station, whose elapsed
+ * time counts the stream rather than the song.
+ */
+const SHARED_FIELDS = ['title', 'duration', 'elapsedTime', 'playbackRate', 'isAlwaysLive'] as const;
+const DIRECT_FIELDS = [...SHARED_FIELDS, 'artist', 'album', 'repeatMode', 'shuffleMode', 'timestamp', 'uniqueIdentifier'] as const;
+const SNAPSHOT_FIELDS = [...SHARED_FIELDS, 'genre', 'contentIdentifier',
   'iTunesStoreIdentifier', 'iTunesStoreSubscriptionIdentifier', 'iTunesStoreArtistIdentifier',
   'iTunesStoreAlbumIdentifier', 'seriesName', 'mediaType', 'mediaSubType', 'seasonNumber', 'episodeNumber',
   'artworkAvailable', 'artworkIdentifier'] as const;
@@ -238,6 +244,8 @@ export class PlayerState {
         if (payload[field] !== undefined) player.state[field] = cut(payload[field]);
       }
       if (payload.playbackQueue !== undefined) {
+        const previous = player.items[player.location];
+        const live: unknown = player.direct.isAlwaysLive ?? previous?.metadata?.isAlwaysLive;
         // Keep only snapshot fields; opaque queue blobs and artwork must not be retained.
         let items: Payload[] = Array.isArray(payload.playbackQueue.contentItems) ? payload.playbackQueue.contentItems : [];
         let location: number = payload.playbackQueue.location ?? 0;
@@ -251,7 +259,13 @@ export class PlayerState {
           metadata: item.metadata ? retain(item.metadata, METADATA_FIELDS) : undefined,
         }));
         player.location = location;
-        if (Number.isFinite(player.items[location]?.metadata?.playbackRate)) player.hasPlaybackRateSincePause = true;
+        const selected = player.items[location];
+        // A queue sent again for the same item, as with its picture, may leave the live flag out.
+        if (selected?.identifier !== undefined && selected.identifier === previous?.identifier &&
+          selected.metadata?.isAlwaysLive === undefined && typeof live === 'boolean') {
+          selected.metadata = { ...selected.metadata, isAlwaysLive: live };
+        }
+        if (Number.isFinite(selected?.metadata?.playbackRate)) player.hasPlaybackRateSincePause = true;
         this.packedInfo.delete(player);
         this.retainPacked(player, items[location]?.metadata, active);
         // Replaced queues must not inherit metadata from a previous track.
@@ -263,10 +277,18 @@ export class PlayerState {
         const fields = retain(directPayload, DIRECT_FIELDS);
         const nextIdentifier = stableIdentifier(fields.uniqueIdentifier);
         const previousIdentifier = stableIdentifier(player.direct.uniqueIdentifier);
+        const previousMetadata = payload.playbackQueue === undefined ? player.items[player.location]?.metadata : undefined;
+        const previousTitle = player.direct.title ?? previousMetadata?.title;
+        const hasDuration = Number.isFinite(fields.duration) && fields.duration > 0;
         if (nextIdentifier !== undefined && previousIdentifier !== undefined && nextIdentifier !== previousIdentifier) {
           player.direct = {};
           player.items = [];
           this.packedInfo.delete(player);
+        } else if (nextIdentifier !== undefined && previousIdentifier === undefined &&
+          (hasDuration || (fields.title !== undefined && previousTitle !== undefined && fields.title !== previousTitle))) {
+          // A station names no item; a first id with a track length or new title can end the stream.
+          delete player.direct.isAlwaysLive;
+          if (previousMetadata) delete previousMetadata.isAlwaysLive;
         }
         player.direct = { ...player.direct, ...fields };
         if (Number.isFinite(fields.playbackRate)) player.hasPlaybackRateSincePause = true;
@@ -282,7 +304,7 @@ export class PlayerState {
           if (existing === player.items[player.location]) {
             this.retainPacked(player, item.metadata, active);
             if (Number.isFinite(changes.playbackRate)) player.hasPlaybackRateSincePause = true;
-            for (const field of ['title', 'duration', 'elapsedTime', 'playbackRate']) {
+            for (const field of SHARED_FIELDS) {
               if (Object.prototype.hasOwnProperty.call(changes, field)) delete player.direct[field];
             }
             if (Object.prototype.hasOwnProperty.call(changes, 'trackArtistName') || Object.prototype.hasOwnProperty.call(changes, 'albumArtistName')) delete player.direct.artist;

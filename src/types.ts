@@ -102,6 +102,11 @@ export interface Playing {
   /** Where it was, in seconds, at `positionAt`, in ms since 1970. */
   readonly position?: number;
   readonly positionAt?: number;
+  /**
+   * Whether it's a live stream, such as a radio station: its position then counts the stream
+   * from when it started, across its songs, rather than the item.
+   */
+  readonly live?: boolean;
   /** Whether it says the item has a picture, and the picture's id. */
   readonly artwork?: boolean;
   readonly artworkId?: string;
@@ -123,11 +128,16 @@ export interface Picture {
   data: Uint8Array;
 }
 
-/** A connection to one box's player, MRP over AirPlay: what plays, and playback. */
+/** A connection to one box's player, MRP over AirPlay: what plays, playback and volume. */
 export interface Player {
   /** Whether it's on, as the box tells each session. */
   readonly power: Power;
   readonly playing: Playing;
+  /**
+   * Its volume from 0 to 100, where the box knows one, as a HomePod does; null before it says,
+   * or where its sound goes somewhere it can't read, as an Apple TV's to a TV over HDMI.
+   */
+  readonly volume: number | null;
   /** Something it says changed. */
   on(event: 'change', listener: () => void): this;
   /** Either side closed it, or the box ended it on going to sleep. Not emitted after `close()`. */
@@ -138,6 +148,11 @@ export interface Player {
   can(command: PlayerCommand): 'yes' | 'no' | 'unknown';
   /** @throws Refused where the playing app turns it down, Unreachable or Closed */
   send(...request: PlayerRequest): Promise<void>;
+  /**
+   * Set its volume, from 0 to 100; `volume` follows once the box says it changed.
+   * @throws Refused where the box takes no level now, Unreachable or Closed
+   */
+  setVolume(level: number): Promise<void>;
   /** The playing item's picture at about `size` px (600 by default), or null where it has none. */
   picture(size?: number): Promise<Picture | null>;
   close(): void;

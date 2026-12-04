@@ -55,6 +55,33 @@ export function readSetupChallenge(body: Buffer): SetupChallenge {
   return { salt, serverPublicKey };
 }
 
+/** Build M3 with SRP's public key and proof. */
+export function buildSetupProof(srp: SRPClient, code: string, { salt, serverPublicKey }: SetupChallenge): Buffer {
+  try {
+    srp.init(salt, code);
+    srp.setServerPublicKey(serverPublicKey);
+    return tlvEncode({
+      [TlvTag.SeqNo]: Buffer.from([0x03]),
+      [TlvTag.PublicKey]: srp.getPublicKey(),
+      [TlvTag.Proof]: srp.computeProof(),
+    });
+  } catch (cause) {
+    throw new ProtocolError('Pair-setup M2 holds an unusable SRP value', { cause });
+  }
+}
+
+/** Verify the server proof in M4 and return the SRP session key. */
+export function verifySetupProof(srp: SRPClient, m4: TlvData): Buffer {
+  const proof = m4[TlvTag.Proof];
+  if (!proof) throw new ProtocolError('Pair-setup M4 has no proof');
+  try {
+    srp.verifyServerProof(proof);
+  } catch (cause) {
+    throw new ProtocolError("The box's pair-setup proof is wrong", { cause });
+  }
+  return srp.getSharedSecret();
+}
+
 /** Split HAP's sealed data into ciphertext and its 16-byte tag. */
 export function opened(key: Buffer, nonceLabel: string, sealed: Buffer, step: string): Buffer {
   if (sealed.length < 16) throw new ProtocolError(`${step}'s sealed data is too short`);
@@ -99,18 +126,8 @@ export class SetupExchange {
    * M3 from the code and the box's M2: SRP's public key and proof.
    * @throws ProtocolError where M2 holds an unusable SRP value
    */
-  m3(code: string, { salt, serverPublicKey }: SetupChallenge): Buffer {
-    try {
-      this.srp.init(salt, code);
-      this.srp.setServerPublicKey(serverPublicKey);
-      return tlvEncode({
-        [TlvTag.SeqNo]: Buffer.from([0x03]),
-        [TlvTag.PublicKey]: this.srp.getPublicKey(),
-        [TlvTag.Proof]: this.srp.computeProof(),
-      });
-    } catch (error) {
-      throw new ProtocolError('Pair-setup M2 holds an unusable SRP value', { cause: error });
-    }
+  m3(code: string, challenge: SetupChallenge): Buffer {
+    return buildSetupProof(this.srp, code, challenge);
   }
 
   /**
@@ -122,14 +139,7 @@ export class SetupExchange {
     const error = errorOf(m4);
     if (error === TlvError.Authentication) throw new WrongCode("That code didn't match");
     if (error !== undefined) throw new Refused(`The box ended pairing (error ${error})`);
-    const proof = m4[TlvTag.Proof];
-    if (!proof) throw new ProtocolError('Pair-setup M4 has no proof');
-    try {
-      this.srp.verifyServerProof(proof);
-    } catch (error) {
-      throw new ProtocolError("The box's pair-setup proof is wrong", { cause: error });
-    }
-    this.sessionKey = this.srp.getSharedSecret();
+    this.sessionKey = verifySetupProof(this.srp, m4);
   }
 
   private async encryptionKey(): Promise<Buffer> {

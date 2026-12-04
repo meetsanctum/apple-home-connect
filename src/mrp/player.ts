@@ -1,8 +1,9 @@
-/** A box's player over MRP: what plays, its power as each session hears it, and playback. */
+/** A box's player over MRP: what plays, its power as each session hears it, playback and volume. */
 import { EventEmitter } from 'node:events';
 import { MRPMessage, MessageType, ConnectionState, MRP_ERROR_NO_NOW_PLAYING_CLIENT, PLAYER_STATE_FIELDS } from './messages.js';
 import { PlayerState as PlayerModel, carriesState, DEFAULT_PLAYER } from './player-state.js';
 import { MrpRefused, type MrpSession } from './session.js';
+import { VolumeState } from './volume.js';
 import { nothingPlaying, pictureTypeOf, playingOf } from './playing.js';
 import { Command } from '../supported-command.js';
 import { NowPlayingInfo } from '../now-playing-info.js';
@@ -31,11 +32,15 @@ export class MrpPlayer extends EventEmitter implements Player {
   power: Power = 'unknown';
   playing: Playing = { ...nothingPlaying };
   private model = new PlayerModel();
+  private readonly sound: VolumeState;
+  /** The question for the box's level, while one is open. */
+  private asking?: { done?: Promise<void> };
   private info = new NowPlayingInfo({ hasPlayback: false }, {});
   private ended: PlayerClose | null = null;
 
-  constructor(private readonly session: MrpSession) {
+  constructor(private readonly session: MrpSession, homePod = false) {
     super();
+    this.sound = new VolumeState(homePod);
     session.on('message', (message: ProtocolMessage) => this.onMessage(message));
     session.on('close', () => this.end('closed'));
   }
@@ -48,6 +53,8 @@ export class MrpPlayer extends EventEmitter implements Player {
     try {
       await this.session.start();
       await this.fetchPlaying();
+      // A box that takes a level says it only as it changes, so the first comes from asking.
+      while (this.asking) await this.asking.done;
     } catch (error) {
       if (this.ended === 'sleep') throw new Sleeping('The box went to sleep while the player was opening', { cause: error });
       throw error;
@@ -102,7 +109,44 @@ export class MrpPlayer extends EventEmitter implements Player {
       this.playing = playingOf(this.info);
       changed = true;
     }
+    if (this.sound.update(message)) changed = true;
+    this.askVolume();
     if (changed) this.emit('change');
+  }
+
+  get volume(): number | null {
+    return this.sound.level;
+  }
+
+  /** Ask for the box's level, where it takes one that isn't known. */
+  private askVolume(): void {
+    if (this.asking || this.ended) return;
+    const query = this.sound.toAsk();
+    if (!query) return;
+    const pending: { done?: Promise<void> } = {};
+    this.asking = pending;
+    let failed = false;
+    pending.done = this.session.request(MRPMessage.getVolume(query.output), MessageType.GetVolumeResult).then(
+      reply => {
+        if (!this.ended && this.sound.answered(query, reply['.getVolumeResultMessage']?.volume)) {
+          this.session.notify(() => this.emit('change'));
+        }
+      },
+      () => { failed = true; },
+    ).finally(() => {
+      this.asking = undefined;
+      // Coalesce changes during the request into one query for the latest output, if needed.
+      if (!this.sound.isCurrent(query)) this.askVolume();
+      else if (failed) this.sound.failed(query);
+    });
+  }
+
+  async setVolume(level: number): Promise<void> {
+    if (this.ended) throw new Closed('The player is closed');
+    if (!(Number.isFinite(level) && level >= 0 && level <= 100)) throw new RangeError('A volume is from 0 to 100');
+    const output = this.sound.settable;
+    if (output === undefined) throw new Refused('The box takes no volume level now');
+    await this.session.send(MRPMessage.setVolume(output, level / 100));
   }
 
   can(command: PlayerCommand): 'yes' | 'no' | 'unknown' {

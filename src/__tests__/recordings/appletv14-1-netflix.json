@@ -2193,6 +2193,7 @@
         "album": "",
         "series": ""
       },
+      "volume": null,
       "closed": null
     }
   }

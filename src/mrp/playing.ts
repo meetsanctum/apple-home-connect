@@ -71,6 +71,7 @@ export function playingOf(info: NowPlayingInfo): Playing {
     duration: info.hasDuration ? finite(info.duration) : undefined,
     position: info.hasElapsedTime ? finite(info.elapsedTime) : undefined,
     positionAt: at !== undefined && Number.isFinite(at) ? at : undefined,
+    live: info.isAlwaysLive,
     artwork: info.artworkAvailable,
     artworkId: info.artworkIdentifier,
   };

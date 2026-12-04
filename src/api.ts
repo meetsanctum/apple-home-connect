@@ -1,6 +1,10 @@
-/** The library's calls: pairing over AirPlay or Companion, a Companion link, and a player. */
+/**
+ * The library's calls: pairing over AirPlay or Companion, a Companion link, an Apple TV's player,
+ * and a HomePod's.
+ */
+import { randomUUID } from 'node:crypto';
 import { AirPlayPairSetup } from './airplay/pair-setup.js';
-import { AirPlaySession } from './airplay/session.js';
+import { AirPlaySession, type Access } from './airplay/session.js';
 import { CompanionPairSetup } from './companion/pair-setup.js';
 import { CompanionConnection } from './companion/connection.js';
 import { CompanionLink } from './companion/link.js';
@@ -93,10 +97,26 @@ export async function connectCompanion(companion: CompanionEndpoint, keys: Keys<
 export async function connectPlayer(airplay: Endpoint, keys: Keys<'airplay'>, options: ConnectionOptions & { name?: string } = {}): Promise<Player> {
   checkEndpoint(airplay);
   const credentials = credentialsOf(keys, 'airplay');
+  return openPlayer(airplay, credentials, credentials.clientId, options);
+}
+
+/**
+ * Open a HomePod's player, MRP over AirPlay: what plays, playback and its volume. A HomePod keeps
+ * no pairing and has no screen for a code, so each connection pairs afresh without one, as the
+ * Home app's speaker access allows. Transient pairing encrypts the connection without verifying
+ * the HomePod's identity. Use a trusted endpoint on a trusted network.
+ * @throws NotAllowed where its speaker access doesn't let this client in, Refused, Unreachable or ProtocolError
+ */
+export async function connectHomePod(airplay: Endpoint, options: ConnectionOptions & { name?: string } = {}): Promise<Player> {
+  checkEndpoint(airplay);
+  return openPlayer(airplay, 'transient', randomUUID(), options);
+}
+
+async function openPlayer(airplay: Endpoint, access: Access, clientId: string, options: ConnectionOptions & { name?: string }): Promise<Player> {
   const name = options.name ?? DEFAULT_NAME;
-  const transport = new AirPlaySession(airplay.address, airplay.port, credentials, { name, logger: options.logger });
-  const session = new MrpSession(transport, { clientId: credentials.clientId, name, logger: options.logger, recorder: options.recorder });
-  const player = new MrpPlayer(session);
+  const transport = new AirPlaySession(airplay.address, airplay.port, access, { name, logger: options.logger });
+  const session = new MrpSession(transport, { clientId, name, logger: options.logger, recorder: options.recorder });
+  const player = new MrpPlayer(session, access === 'transient');
   try {
     await transport.open();
     await player.start();

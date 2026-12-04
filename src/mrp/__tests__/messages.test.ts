@@ -44,6 +44,17 @@ describe('MRP messages', () => {
     expect(decoded['.sendCommandMessage']).toEqual({ command: 45, options: { playbackPosition: 61.5 } });
   });
 
+  it('encodes SetVolume with the expected wire fields', () => {
+    const message = MRPMessage.setVolume('speaker', 0.25);
+    const { identifier } = MRPMessage.decode(message);
+    expect(message).toEqual(Buffer.concat([
+      Buffer.from('08331224', 'hex'), // Type 51, followed by a 36-byte identifier in field 2.
+      Buffer.from(identifier!, 'ascii'),
+      // Extension 55: float 0.25 in field 1 and "speaker" in field 2.
+      Buffer.from('ba030e0d0000803e1207737065616b6572', 'hex'),
+    ]));
+  });
+
   it('asks for the playing item, with its picture only when a size is given', () => {
     const plain = MRPMessage.decode(MRPMessage.playbackQueueRequest())['.playbackQueueRequestMessage'];
     expect(plain).toMatchObject({ location: 0, length: 1, includeMetadata: true, artworkWidth: 0, artworkHeight: 0 });

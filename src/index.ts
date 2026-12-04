@@ -1,9 +1,10 @@
 /**
- * Pair with and control Apple TVs on the local network: pairing with the code on the screen
- * over AirPlay and Companion, a Companion link for power, volume steps and media controls, and
- * a player, MRP over AirPlay, for what plays and playback.
+ * Pair with and control Apple TVs and HomePods on the local network: pairing with the code on a
+ * TV's screen over AirPlay and Companion, a Companion link for a TV's power, volume steps and
+ * media controls, and a player, MRP over AirPlay, for what plays, playback and volume. A HomePod
+ * has only the player, which pairs afresh without a code on every connection.
  */
-export { pairAirPlay, pairCompanion, connectCompanion, connectPlayer } from './api.js';
+export { pairAirPlay, pairCompanion, connectCompanion, connectPlayer, connectHomePod } from './api.js';
 export { clientDeviceIdOf, type Keys, type PairingService } from './keys.js';
 export { kindOf, modelName, type BoxKind } from './models.js';
 export {

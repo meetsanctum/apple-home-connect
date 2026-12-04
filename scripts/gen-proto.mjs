@@ -35,6 +35,13 @@ const PROTO_FILES = [
   'PlaybackQueueRequestMessage.proto',
   'UpdateClientMessage.proto',
   'UpdateContentItemMessage.proto',
+  'VolumeControlAvailabilityMessage.proto',
+  'GetVolumeControlCapabilitiesResultMessage.proto',
+  'VolumeControlCapabilitiesDidChangeMessage.proto',
+  'GetVolumeMessage.proto',
+  'GetVolumeResultMessage.proto',
+  'SetVolumeMessage.proto',
+  'VolumeDidChangeMessage.proto',
 ];
 
 const root = new protobuf.Root();

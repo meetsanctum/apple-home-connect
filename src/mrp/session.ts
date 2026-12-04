@@ -138,16 +138,19 @@ export class MrpSession extends EventEmitter {
     const waiter = this.waiters.find(each =>
       (each.identifier === undefined || each.identifier === message.identifier) &&
       (each.type === undefined || each.type === message.type || (each.identifier !== undefined && isError(message))));
-    if (waiter?.publishReply !== false) {
-      try {
-        this.emit('message', message);
-      } catch (error) {
-        this.log.warn('An MRP listener threw', { error: String(error) });
-      }
-    }
+    if (waiter?.publishReply !== false) this.notify(() => this.emit('message', message));
     if (!waiter) return;
     if (isError(message)) waiter.reject(new MrpRefused(message.errorCode!, message.errorDescription));
     else waiter.resolve(message);
+  }
+
+  /** Run a listener without letting an exception interrupt the session. */
+  notify(listener: () => void): void {
+    try {
+      listener();
+    } catch (error) {
+      this.log.warn('An MRP listener threw', { error: String(error) });
+    }
   }
 
   private record(direction: 'in' | 'out', message: ProtocolMessage): void {

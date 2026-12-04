@@ -5,12 +5,14 @@
  * ids rewritten to the new request's.
  */
 import { EventEmitter } from 'node:events';
+import { setImmediate } from 'node:timers/promises';
 import { CompanionLink } from './companion/link.js';
 import { MrpSession, type MrpTransport } from './mrp/session.js';
 import { MrpPlayer } from './mrp/player.js';
 import { MRPMessage, MessageType } from './mrp/messages.js';
 import { fromJson, type Recorded } from './record.js';
 import { Closed, Refused, Unreachable } from './errors.js';
+import { kindOf } from './models.js';
 import type { CompanionChannel, CompanionEvent } from './companion/connection.js';
 import type { OpackDict, OpackValue } from './companion/opack.js';
 import type { ProtocolMessage } from './mrp/types.js';
@@ -27,7 +29,7 @@ export interface RecordingFile {
 
 export interface ReplayResult {
   link?: { power: Power; volume: VolumeSteps; controls: number | null };
-  player?: { power: Power; playing: Playing; closed: string | null };
+  player?: { power: Power; playing: Playing; volume?: number | null; closed: string | null };
 }
 
 /** The recorded messages of one channel, split where the library spoke. */
@@ -132,7 +134,11 @@ export class ReplayCompanion extends EventEmitter implements CompanionChannel {
 export class ReplayMrp extends EventEmitter implements MrpTransport {
   private readonly turns: ReturnType<typeof turns>;
   private readonly artworkRequests = new Set<string>();
+  /** Each recorded request's identifier, as the replayed request carries it. */
+  private readonly identifiers = new Map<string, string>();
   private next = 1;
+  private nextRequest = 1;
+  private finishing = false;
   private closed = false;
 
   constructor(entries: Recorded[]) {
@@ -149,19 +155,17 @@ export class ReplayMrp extends EventEmitter implements MrpTransport {
   async send(data: Buffer): Promise<void> {
     if (this.closed) throw new Closed('Replay closed');
     const sent = MRPMessage.decode(data);
-    for (let at = this.next; at < this.turns.length; at++) {
+    for (let at = Math.max(this.next, this.nextRequest); at < this.turns.length; at++) {
       const recorded = this.turns[at]!.sent as ProtocolMessage;
       if (recorded.type !== sent.type) continue;
-      this.next = at + 1;
-      const answers = this.turns[at]!.answers as ProtocolMessage[];
-      // Answers come after the write completes, as they would from the box.
-      queueMicrotask(() => {
-        for (const answer of answers) {
-          if (this.closed) return;
-          const reply = answer.identifier !== undefined && answer.identifier === recorded.identifier ? { ...answer, identifier: sent.identifier } : answer;
-          this.emit('message', MRPMessage.encode(reply));
-        }
-      });
+      this.nextRequest = at + 1;
+      if (recorded.identifier !== undefined && sent.identifier !== undefined) this.identifiers.set(recorded.identifier, sent.identifier);
+      // During finish, only the delivery loop advances through recorded messages.
+      if (!this.finishing) {
+        this.next = at + 1;
+        const answers = this.turns[at]!.answers as ProtocolMessage[];
+        queueMicrotask(() => { for (const answer of answers) this.deliver(answer); });
+      }
       return;
     }
     if (sent.identifier) {
@@ -178,15 +182,24 @@ export class ReplayMrp extends EventEmitter implements MrpTransport {
     }
   }
 
+  private deliver(answer: ProtocolMessage): void {
+    if (this.closed) return;
+    const identifier = answer.identifier === undefined ? undefined : this.identifiers.get(answer.identifier);
+    this.emit('message', MRPMessage.encode(identifier === undefined ? answer : { ...answer, identifier }));
+  }
+
   /** Everything the box sent after the library's last request. */
-  finish(): void {
-    for (; this.next < this.turns.length; this.next++) {
-      for (const answer of this.turns[this.next]!.answers as ProtocolMessage[]) {
-        if (this.closed) return;
+  async finish(): Promise<void> {
+    this.finishing = true;
+    while (!this.closed && this.next < this.turns.length) {
+      const { answers } = this.turns[this.next++]!;
+      for (const answer of answers as ProtocolMessage[]) {
         // Live artwork requests consume their own replies without applying them as state.
         if (answer.identifier && this.artworkRequests.has(answer.identifier)) continue;
-        this.emit('message', MRPMessage.encode(answer));
+        this.deliver(answer);
       }
+      // Let the player handle replies and send any follow-up before delivering the next turn.
+      await setImmediate();
     }
   }
 
@@ -213,14 +226,13 @@ export async function replay(entries: Recorded[], info = { name: 'Box', model: '
   if (entries.some(entry => entry.channel === 'mrp')) {
     const transport = new ReplayMrp(entries);
     const session = new MrpSession(transport, { clientId: 'client', name: 'Replay' });
-    const player = new MrpPlayer(session);
+    const player = new MrpPlayer(session, kindOf(info.model) === 'homepod');
     let closed: string | null = null;
     player.on('close', reason => { closed = reason; });
     await player.start().catch(error => { closed ??= error instanceof Error ? error.name : String(error); });
     await settle();
-    transport.finish();
-    await settle();
-    result.player = { power: player.power, playing: player.playing, closed };
+    await transport.finish();
+    result.player = { power: player.power, playing: player.playing, volume: player.volume, closed };
     player.close();
   }
   return result;

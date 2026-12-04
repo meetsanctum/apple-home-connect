@@ -21,14 +21,103 @@ class TestTransport extends EventEmitter implements MrpTransport {
   close(): void {}
 }
 
-function playerWithTransport() {
+function playerWithTransport(warn?: (message: string) => void) {
   const transport = new TestTransport();
-  const session = new MrpSession(transport, { clientId: 'client', name: 'Test' });
+  const session = new MrpSession(transport, { clientId: 'client', name: 'Test', logger: { warn } });
   return { player: new MrpPlayer(session), transport };
 }
 
 const playerPath = { client: { bundleIdentifier: 'com.example.player' }, player: { identifier: 'MediaRemote-DefaultPlayer' } };
 const tvAppPath = { ...playerPath, client: { bundleIdentifier: 'com.apple.TVWatchList' } };
+
+const volumeControl = (volumeControlAvailable: boolean): ProtocolMessage => ({
+  type: MessageType.VolumeControlAvailability,
+  '.volumeControlAvailabilityMessage': { volumeControlAvailable, volumeCapabilities: 2 },
+});
+const volumeReply = (request: ProtocolMessage, volume: number): ProtocolMessage => ({
+  type: MessageType.GetVolumeResult,
+  identifier: request.identifier,
+  '.getVolumeResultMessage': { volume },
+});
+const volumeQueries = (transport: TestTransport): ProtocolMessage[] => transport.requests.filter(each => each.type === MessageType.GetVolume);
+const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+
+it('keeps one volume query pending and ignores its reply after control goes away', async () => {
+  const { player, transport } = playerWithTransport();
+  try {
+    transport.push({ type: MessageType.DeviceInfo, '.deviceInfoMessage': { deviceUID: 'speaker' } });
+    transport.push(volumeControl(true));
+    const [old] = volumeQueries(transport);
+
+    transport.push(volumeControl(false));
+    transport.push(volumeControl(true));
+    transport.push({ type: MessageType.DeviceInfoUpdate, '.deviceInfoMessage': { clusterID: 'pair' } });
+    transport.push({ type: MessageType.DeviceInfoUpdate, '.deviceInfoMessage': { deviceUID: 'speaker' } });
+    expect(volumeQueries(transport)).toHaveLength(1);
+
+    transport.push(volumeReply(old!, 0.3));
+    await flush();
+    expect(player.volume).toBeNull();
+    const queries = volumeQueries(transport);
+    expect(queries).toHaveLength(2);
+    expect(queries[1]?.['.getVolumeMessage']?.outputDeviceUID).toBe('speaker');
+
+    transport.push(volumeReply(queries[1]!, 0.6));
+    await flush();
+    expect(player.volume).toBe(60);
+  } finally {
+    player.close();
+  }
+});
+
+it('waits for the new volume when the output changes during startup', async () => {
+  const { player, transport } = playerWithTransport();
+  try {
+    const opening = player.start().then(() => player.volume);
+    transport.push({ type: MessageType.DeviceInfo, '.deviceInfoMessage': { deviceUID: 'speaker' } });
+    transport.push({ type: MessageType.SetNowPlayingClient, '.setNowPlayingClientMessage': { client: {} } });
+    transport.push(volumeControl(true));
+    await flush();
+    const [old] = volumeQueries(transport);
+
+    transport.push({ type: MessageType.DeviceInfoUpdate, '.deviceInfoMessage': { clusterID: 'pair' } });
+    transport.push(volumeReply(old!, 0.3));
+    await flush();
+    const queries = volumeQueries(transport);
+    expect(queries).toHaveLength(2);
+    expect(queries[1]?.['.getVolumeMessage']?.outputDeviceUID).toBe('pair');
+
+    transport.push(volumeReply(queries[1]!, 0.6));
+    await expect(opening).resolves.toBe(60);
+  } finally {
+    player.close();
+  }
+});
+
+it('keeps processing updates when a listener throws on a volume reply after startup', async () => {
+  const warnings: string[] = [];
+  const { player, transport } = playerWithTransport(message => warnings.push(message));
+  try {
+    const opening = player.start();
+    transport.push({ type: MessageType.DeviceInfo, '.deviceInfoMessage': { deviceUID: 'speaker' } });
+    transport.push({ type: MessageType.SetNowPlayingClient, '.setNowPlayingClientMessage': { client: {} } });
+    await opening;
+
+    player.once('change', () => { throw new Error('Listener failed'); });
+    transport.push(volumeControl(true));
+    transport.push(volumeReply(volumeQueries(transport)[0]!, 0.3));
+    await flush();
+    expect(player.volume).toBe(30);
+    expect(warnings).toEqual(['An MRP listener threw']);
+
+    const levels: (number | null)[] = [];
+    player.on('change', () => levels.push(player.volume));
+    transport.push({ type: MessageType.VolumeDidChange, '.volumeDidChangeMessage': { outputDeviceUID: 'speaker', volume: 0.7 } });
+    expect(levels).toEqual([70]);
+  } finally {
+    player.close();
+  }
+});
 
 it.each([
   { source: 'direct', state: { nowPlayingInfo: { title: 'An Episode', playbackRate: 1 } } },
