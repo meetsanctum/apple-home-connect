@@ -136,9 +136,10 @@ if (group !== null && group === livingRoom.group) {
 }
 ```
 
-This is checked on HomePods. An Apple TV sending its sound to speakers and a
-stereo pair are not; for a pair, `leaveGroup()` names the pair, as its volume
-does.
+This is checked on HomePods: `group` for an iPhone's session and a HomePod's,
+and `leaveGroup()` for a speaker in an iPhone's session. A HomePod leaving a
+session it leads, an Apple TV sending its sound to speakers and a stereo pair
+are not; for a pair, `leaveGroup()` names the pair, as its volume does.
 
 ## Errors
 

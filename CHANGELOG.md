@@ -17,8 +17,9 @@
 - `check` says whether a player is in an AirPlay session, and takes `leave` as a
   command; a recording's expected result has `group` where the player had one.
 - Recordings of a HomePod (2nd generation) leaving a playing session and a
-  HomePod mini (2nd generation) asked to leave a paused one, and four HomePod recordings' expected results with their `group`,
-  one of them a HomePod mini leading a HomePod.
+  HomePod mini (2nd generation) asked to leave a paused one, and four HomePod
+  recordings' expected results with their `group`, one of them a HomePod mini
+  leading a HomePod.
 
 ## 0.3.0
 
