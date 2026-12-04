@@ -379,7 +379,11 @@ export class FakeAirPlay {
       // A HomePod answers with an envelope of type 0 that carries nothing but the request's identifier.
       return [
         { type: 0 },
-        { type: MessageType.DeviceInfoUpdate, identifier: undefined, '.deviceInfoMessage': { groupUID: 'own', isGroupLeader: true, isAirplayActive: false } },
+        // A box sends its DeviceInfo whole in every update.
+        {
+          type: MessageType.DeviceInfoUpdate, identifier: undefined,
+          '.deviceInfoMessage': { uniqueIdentifier: 'box', name: 'Box', logicalDeviceCount: 1, deviceUID: this.outputId, groupUID: 'own', isGroupLeader: true, isAirplayActive: false },
+        },
       ];
     });
     this.handlers.set(MessageType.GetVolumeControlCapabilities, () => [{

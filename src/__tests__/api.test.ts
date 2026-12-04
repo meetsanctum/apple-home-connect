@@ -311,6 +311,16 @@ describe('connectPlayer', () => {
     expect(player.group).toBe('session-1');
   });
 
+  it('says where the box takes no notice of a request to leave', async () => {
+    const { box, keys } = await pairedAirPlay();
+    box.airplayGroup = 'session-1';
+    const player = kept(await connectPlayer(endpoint(box), keys));
+    box.handlers.set(MessageType.ModifyOutputContextRequest, () => []);
+    await expect(player.leaveGroup()).rejects.toThrow(Unreachable);
+    expect(player.closed).toBe(false);
+    expect(player.group).toBe('session-1');
+  }, 10_000);
+
   it('plays in no AirPlay session where the box names none', async () => {
     const { box, keys } = await pairedAirPlay();
     const player = kept(await connectPlayer(endpoint(box), keys));

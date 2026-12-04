@@ -4,13 +4,11 @@
  * HDMI passes volume up and down on and never learns a level, so it says it takes none.
  */
 import { MessageType } from './messages.js';
+import { outputOf } from './output.js';
 import type { ProtocolMessage, VolumeControlAvailabilityMessage } from './types.js';
 
 /** Volume capabilities that take a level: 2 a level, 3 a level and steps. */
 const LEVEL_CAPABILITIES = new Set([2, 3]);
-
-/** The longest output id kept; a box's are UUIDs. */
-const MAX_OUTPUT_ID = 256;
 
 /** A box's level, 0 to 1, as 0 to 100 to one decimal, or undefined where it isn't one. */
 function levelOf(volume: unknown): number | undefined {
@@ -52,8 +50,8 @@ export class VolumeState {
       case MessageType.DeviceInfoUpdate: {
         const info = message['.deviceInfoMessage'];
         // A HomePod in a stereo pair names the pair as a cluster; its volume is the pair's.
-        const output = info?.clusterID || info?.deviceUID;
-        if (typeof output === 'string' && output.length > 0 && output.length <= MAX_OUTPUT_ID && output !== this.output) {
+        const output = outputOf(info);
+        if (output !== undefined && output !== this.output) {
           this.output = output;
           this.level = null;
           this.query = undefined;

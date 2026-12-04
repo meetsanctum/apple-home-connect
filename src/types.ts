@@ -147,9 +147,10 @@ export interface Player {
    */
   readonly volume: number | null;
   /**
-   * The AirPlay session it plays in, as when an iPhone plays to several speakers at once: an id
-   * every box in that session reports alike, so boxes with the same `group` play one stream.
-   * Null where it plays on its own or nothing plays to it over AirPlay.
+   * The AirPlay session it plays in: an id every box in that session reports alike, so boxes
+   * with the same `group` play one stream. A box an iPhone plays to has one, even alone; a
+   * HomePod leading others has its session's. Null where nothing plays to it over AirPlay and it
+   * leads no other box. Checked on HomePods; an Apple TV sending its sound to speakers is not.
    */
   readonly group: string | null;
   /** Something it says changed. */
@@ -174,9 +175,11 @@ export interface Player {
   picture(size?: number): Promise<Picture | null>;
   /**
    * Take it out of its AirPlay session, as the sender's speaker picker does: it stops, and the
-   * others in `group` play on. A HomePod stops some seconds later, then reports `group` null; in
-   * a paused session it takes the request and stays, so `group` says which happened. Pause, play
-   * and skip, by contrast, reach the whole session.
+   * others in `group` play on. It resolves once the box takes the request, before it has left: a
+   * HomePod an iPhone plays to left about 9 s later and then reported `group` null. In a paused
+   * session one took the request, said it was off for about 8 s, and stayed, so `group` says
+   * which happened. A box that doesn't answer in 5 s throws `Unreachable`, and may leave anyway.
+   * Pause, play and skip, by contrast, reach the whole session.
    * @throws Refused where it plays in no AirPlay session, doesn't say its own output, or turns it
    * down, Unreachable or Closed
    */

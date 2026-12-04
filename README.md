@@ -108,25 +108,30 @@ that while is over.
 
 ## Playing together
 
-When an iPhone plays to several speakers at once over AirPlay, each one's
-player says the session in `group`: an id every speaker in it reports alike, so
-players with the same `group` play one stream. It's null where a box plays on
-its own. Pause, play and skip reach the whole session, since the speakers pass
-them on to the phone. `leaveGroup()` takes one speaker out, as the phone's
-speaker picker does: it stops, the others play on, and a HomePod reports
-`group` null some seconds later. In a paused session a HomePod takes the
-request and stays: `group` says which happened. It throws `Refused` where the
-box plays in no session, doesn't say its own output, or turns it down.
+When an iPhone plays to speakers over AirPlay, each one's player says the
+session in `group`: an id every speaker in it reports alike, so players with the
+same `group` play one stream. A HomePod that leads a session with others has the
+session's id too. A session can hold one speaker; `group` is null where nothing
+plays to a box over AirPlay and it leads no other. Pause, play and skip reach
+the whole session, since the speakers pass them on to the phone.
+
+`leaveGroup()` takes one speaker out, as the phone's speaker picker does: it
+stops and the others play on. It resolves once the box takes the request, not
+once it has left: a HomePod an iPhone played to left about 9 s later and then
+reported `group` null. In a paused session a HomePod took the request, said it
+was off for about 8 s and stayed, so watch `group` for which happened. It
+throws `Refused` where the box plays in no session, doesn't say its own output,
+or turns it down.
 
 ```ts
 if (kitchen.group !== null && kitchen.group === livingRoom.group) {
-  await kitchen.leaveGroup(); // The living room plays on.
+  await kitchen.leaveGroup(); // The living room plays on; kitchen.group follows.
 }
 ```
 
-This is checked on HomePods an iPhone plays to. A session a HomePod leads, as
-Siri starts in several rooms, an Apple TV sending its sound to speakers, and a
-stereo pair are not.
+This is checked on HomePods. An Apple TV sending its sound to speakers and a
+stereo pair are not; for a pair, `leaveGroup()` names the pair, as its volume
+does.
 
 ## Errors
 
