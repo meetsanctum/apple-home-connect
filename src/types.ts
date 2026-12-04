@@ -174,8 +174,8 @@ export interface Player {
    */
   picture(size?: number): Promise<Picture | null>;
   /**
-   * Ask this output to leave its AirPlay session. The promise resolves when the box acknowledges
-   * the request. Watch `group` to see whether it leaves. A HomePod in a playing session reported
+   * Ask this output to leave its AirPlay session, as the sender's speaker picker does, while the
+   * others in `group` play on. The promise resolves when the box acknowledges the request. Watch `group` to see whether it leaves. A HomePod in a playing session reported
    * power off, then `group` null about 9 s after the request, then power on. A HomePod in a paused
    * session reported power off for about 8 s and stayed in the group.
    * A box that doesn't answer in 5 s throws `Unreachable`, and may leave anyway.

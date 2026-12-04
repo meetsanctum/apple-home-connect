@@ -6,7 +6,8 @@
   it reports alike, whether an iPhone plays to it or a HomePod leads it, or null
   where nothing plays to it over AirPlay and it leads no other. Each DeviceInfo
   and DeviceInfoUpdate is read whole. A change to it is a `change`.
-- `leaveGroup()` asks a box to leave its AirPlay session. It sends a
+- `leaveGroup()` asks a box to leave its AirPlay session while the others play
+  on, as the phone's speaker picker does. It sends a
   ModifyOutputContextRequest naming the box's own output or its stereo pair's
   cluster. It resolves when the box acknowledges the request. Watch `group` to
   see whether it leaves. A HomePod in a playing session reported power off,

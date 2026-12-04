@@ -115,8 +115,9 @@ session's id too. A session can hold one speaker; `group` is null where nothing
 plays to a box over AirPlay and it leads no other. Pause, play and skip reach
 the whole session, since the speakers pass them on to the phone.
 
-`leaveGroup()` asks this output to leave the session. It resolves when the box
-acknowledges the request. Watch `group` to see whether it leaves. A HomePod in
+`leaveGroup()` asks this speaker to leave the session, as the phone's speaker
+picker does, while the others play on. It resolves when the box acknowledges
+the request. Watch `group` to see whether it leaves. A HomePod in
 a playing session reported power off, then `group` null about 9 s after the
 request, then power on. A HomePod in a paused session acknowledged the request,
 reported power off for about 8 s, and stayed in the group. `leaveGroup()` throws
